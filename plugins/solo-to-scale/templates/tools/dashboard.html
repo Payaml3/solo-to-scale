@@ -8,7 +8,7 @@
 <meta name="s2s-dashboard" content="1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>__S2S_TITLE__</title>
 <style>
 :root {
@@ -581,6 +581,16 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
 (function () {
   "use strict";
   var D = JSON.parse(document.getElementById("s2s-data").textContent);
+  // Live GitHub data (Vercel only): the newest answer from /api/live this tab has, if newer than the build.
+  var LIVE = D.live || {}, LIVE_KEY = "s2s-live:" + (D.commit || "") + ":" + (D.built || "");
+  (function () {
+    try {
+      var got = JSON.parse(sessionStorage.getItem(LIVE_KEY) || "null");
+      if (got && got.ok && got.github && got.github.ok && Date.parse(got.at) > Date.parse(D.built)) {
+        D.github = got.github; D.needs = got.needs || D.needs; D.money = got.money || D.money; D.live_at = got.at; LIVE.sig = got.sig;
+      }
+    } catch (e) { /* private window, or nothing stored yet */ }
+  })();
   var R = D.repo || {}, G = D.github || {};
 
   // --- DOM helpers: text only, never HTML ---------------------------------------------------------------
@@ -2057,7 +2067,8 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
     if (D.commit) meta.appendChild(repoOk ? el("a", { href: "https://github.com/" + G.repo + "/commit/" + D.commit, target: "_blank", rel: "noopener noreferrer", text: D.commit }) : document.createTextNode(D.commit));
     ((D.theme || {}).warnings || []).forEach(function (w) { meta.appendChild(el("span", { cls: "stale", text: " Theme: " + w + "." })); });
     ((D.brand || {}).warnings || []).forEach(function (w) { meta.appendChild(el("span", { cls: "stale", text: " Logo: " + w + "." })); });
-    meta.appendChild(document.createTextNode((G.ok ? " and GitHub (" + G.repo + ")" : "; GitHub data missing") + ". Rebuilt on every merge to main and every six hours."));
+    meta.appendChild(document.createTextNode((G.ok ? " and GitHub (" + G.repo + ")" : "; GitHub data missing") + ". Rebuilt on every merge to main and once a day."));
+    if (LIVE.url) { meta.appendChild(document.createTextNode(" ")); meta.appendChild(el("span", { id: "live", "aria-live": "polite", text: D.live_at ? "GitHub data live, as of " + when(D.live_at) + " UTC." : "GitHub data refreshes every minute while this page is open." })); }
     var rb = safeHref(D.rebuild_url);
     if (rb) { meta.appendChild(document.createTextNode(" ")); meta.appendChild(el("a", { href: rb, target: "_blank", rel: "noopener noreferrer", text: "Rebuild now" })); }
   })();
@@ -2181,6 +2192,42 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
     try { localStorage.setItem("s2s-density", on ? "compact" : "comfortable"); } catch (e) { /* private window */ }
   });
   select(location.hash.slice(1), false); edges();
+
+  // Live GitHub data: ask /api/live once a minute while the page is visible. When the answer changed, keep it for
+  // this tab and redraw by reloading, but only while the reader is idle (no typing, search, selection or scrolling
+  // for 20 seconds); until then a link offers it. A failed or switched-off answer leaves the built data as it is.
+  (function () {
+    var spot = document.getElementById("live");
+    if (!LIVE.url || !window.fetch || !spot) return;
+    var pending = false, last = 0, touched = 0;
+    ["pointerdown", "keydown", "wheel", "touchstart", "scroll"].forEach(function (e) { window.addEventListener(e, function () { touched = Date.now(); }, { passive: true }); });
+    function busy() {
+      var a = document.activeElement, sel = window.getSelection ? String(window.getSelection()) : "";
+      return !!pal || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || sel.length > 0 || Date.now() - touched < 20000;
+    }
+    function say(text, cls, fresh) {
+      spot.textContent = ""; spot.className = cls || "";
+      spot.appendChild(document.createTextNode(text));
+      if (fresh) { spot.appendChild(document.createTextNode(" ")); spot.appendChild(el("a", { href: "#", text: "Show new GitHub data", on: { click: function (e) { e.preventDefault(); location.reload(); } } })); }
+    }
+    function apply() { if (pending && !document.hidden && !busy()) location.reload(); }
+    function check() {
+      last = Date.now();
+      fetch(LIVE.url, { cache: "no-store", credentials: "same-origin", headers: { Accept: "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (got) {
+          if (!got || got.s2s !== "live") return;
+          if (!got.ok || !got.github || !got.github.ok) { say("Live GitHub updates are off: " + (got.why || "no answer") + ".", "stale"); return; }
+          if (got.sig === LIVE.sig) { say("GitHub data live, checked " + when(got.at) + " UTC."); return; }
+          try { sessionStorage.setItem(LIVE_KEY, JSON.stringify(got)); } catch (e) { say("New GitHub data is waiting; reload the page to see it.", "stale"); return; }
+          pending = true; say("New GitHub data from " + when(got.at) + " UTC.", "", true); apply();
+        })
+        .catch(function () { /* offline for a moment: try again next minute */ });
+    }
+    setInterval(function () { if (pending) apply(); else if (!document.hidden && Date.now() - last >= 59000) check(); }, 5000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden && !pending && Date.now() - last >= 30000) check(); });
+    if (!document.hidden) check();
+  })();
   var themeBtn = document.getElementById("theme");
   function getTheme() { try { return localStorage.getItem("s2s-theme"); } catch (e) { return null; } }
   function applyTheme(t) { if (t) document.documentElement.setAttribute("data-theme", t); else document.documentElement.removeAttribute("data-theme"); }

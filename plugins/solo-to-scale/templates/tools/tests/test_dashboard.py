@@ -312,7 +312,7 @@ def test_the_page_has_the_inbox_charts_and_freshness_and_rebuilds_only_on_merges
         text = wf.read_text(encoding="utf-8")
         # Each rebuild is a deploy, and hosts cap deploys a day: only merges, the schedule and a manual run.
         on = text[text.index("\non:"):text.index("\npermissions:")]
-        assert "branches: [main]" in on and "workflow_dispatch:" in on and '"17 */6 * * *"' in on
+        assert "branches: [main]" in on and "workflow_dispatch:" in on and '"17 5 * * *"' in on
         assert "issues:" not in on and "issue_comment:" not in on and "pull_request" not in on
         assert "sleep" not in text and "cancel-in-progress: false" in text
     agents = wf.parent / "agents.yml"
@@ -476,12 +476,15 @@ def test_vercel_verify_checks_every_domain_of_the_project(root, monkeypatch, cap
     def http(url, headers=None):
         if url.startswith(bd.VC_API):
             return 200, {}, json.dumps({"domains": [{"name": "pm.example.com"}, {"name": "www.pm.example.com"}]})
-        return replies[url]
+        return replies.get(url, (401, {}, ""))
     monkeypatch.setattr(bd, "http", http)
     assert bd.main(["verify", "--root", str(root)]) == 1
     assert "EXPOSED: https://www.pm.example.com/" in capsys.readouterr().out
     replies["https://www.pm.example.com/"] = (401, {}, "")
     assert bd.main(["verify", "--root", str(root)]) == 0
+    replies["https://example-pm.vercel.app/api/live"] = (200, {}, '{"s2s":"live","ok":true}')
+    assert bd.main(["verify", "--root", str(root)]) == 1, "the live GitHub data needs the login too"
+    assert "EXPOSED: https://example-pm.vercel.app/api/live" in capsys.readouterr().out
 
 
 def test_both_workflows_deploy_to_vercel_only_after_the_guard():
@@ -718,3 +721,109 @@ def test_the_page_draws_the_logo_as_an_image_and_swaps_it_on_dark():
     html = bd.PAGE.read_text(encoding="utf-8")
     assert 'el("img", { cls: "logo"' in html and "alt: name" in html and '" Logo: " + w' in html
     assert ':root[data-theme="dark"] header h1 .logo-d { display: inline-block; }' in html
+
+
+# --- the live GitHub half (Vercel) -------------------------------------------------------------------------
+
+def load_live(out: Path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("s2s_live_fn", out / "api" / "live.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def call(mod) -> tuple[bytes, dict]:
+    import io
+    h = mod.handler.__new__(mod.handler)
+    h.wfile, h.request_version, h.requestline, h.command = io.BytesIO(), "HTTP/1.1", "GET /api/live HTTP/1.1", "GET"
+    h.client_address = ("127.0.0.1", 0)
+    h.do_GET()
+    head, _, body = h.wfile.getvalue().partition(b"\r\n\r\n")
+    lines = head.decode().split("\r\n")[1:]
+    return body, {k.lower(): v.strip() for k, _, v in (ln.partition(":") for ln in lines)}
+
+
+def test_on_vercel_the_deploy_carries_the_live_function_and_only_reads(root, fake, tmp_path, monkeypatch):
+    vercel_settings(root)
+    (root / "founder" / "finance.json").write_text(json.dumps({"currency": "GBP"}), encoding="utf-8")
+    out = tmp_path / "site"
+    assert bd.main(["build", "--root", str(root), "--out", str(out)]) == 0
+    d = data_of((out / "index.html").read_text(encoding="utf-8"))
+    assert d["live"]["url"] == "/api/live" and len(d["live"]["sig"]) == 16
+    assert json.loads((out / "vercel.json").read_text())["functions"]["api/live.py"]["includeFiles"] == "api/_live/**"
+    lib = out / "api" / "_live"
+    assert (lib / "tools" / "build_dashboard.py").exists() and not (lib / "tools" / "dashboard_live.py").exists()
+    assert sorted(p.name for p in (lib / "founder").iterdir()) == ["dashboard.json", "finance.json", "gates.json",
+                                                                    "heartbeats.json", "project.json"]
+    assert json.loads((lib / "live-base.json").read_text())["repo"] == REPO
+    assert not list(lib.rglob("*.md")), "no business documents go to the function"
+
+    mod = load_live(out)
+    monkeypatch.delenv("S2S_GITHUB_TOKEN", raising=False)
+    body, head = call(mod)
+    got = json.loads(body)
+    assert got["ok"] is False and "S2S_GITHUB_TOKEN" in got["why"] and "vercel-cdn-cache-control" not in head
+    assert bd.LIVE_MARKER.encode() in body, "verify can tell the live answer from the login page"
+
+    monkeypatch.setenv("S2S_GITHUB_TOKEN", "ghp_test")
+    monkeypatch.setattr(bd.dt, "datetime", type("T", (dt.datetime,), {"now": staticmethod(lambda tz=None: NOW)}))
+    first = json.loads(call(mod)[0])
+    assert first["ok"] and first["github"]["ok"] and first["github"]["repo"] == REPO
+    n = fake.make("New card", "", ["ticket", "role:engineer"])
+    body, head = call(mod)
+    second = json.loads(body)
+    assert second["sig"] != first["sig"] and n in [t["number"] for t in second["github"]["tickets"]]
+    assert head["vercel-cdn-cache-control"] == "max-age=60" and head["cache-control"] == "private, no-store"
+    assert json.loads(call(mod)[0])["sig"] == second["sig"], "nothing new, nothing to redraw"
+
+
+def test_the_built_page_and_the_live_answer_agree_when_nothing_changed(root, fake, tmp_path):
+    vercel_settings(root)
+    out = tmp_path / "site"
+    data = bd.build(root, now=NOW)
+    bd.write_live(root, out, data)
+    assert bd.live(out / "api" / "_live", NOW)["sig"] == data["live"]["sig"]
+
+
+def test_cloudflare_keeps_the_rebuilt_page_alone(root, fake, tmp_path):
+    out = tmp_path / "site"
+    assert bd.main(["build", "--root", str(root), "--out", str(out)]) == 0
+    assert data_of((out / "index.html").read_text(encoding="utf-8"))["live"]["url"] == ""
+    assert not (out / "api").exists() and not (out / "vercel.json").exists()
+
+
+def test_github_over_https_only_reads_and_fails_like_the_cli(monkeypatch):
+    import subprocess
+    import urllib.error
+    import _s2s as s
+    seen = []
+
+    class Resp:
+        def __init__(self, body): self.body = body
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return self.body
+
+    def urlopen(req, timeout=0):
+        seen.append((req.full_url, req.get_header("Authorization")))
+        if "missing" in req.full_url:
+            raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
+        return Resp(b'[{"number": 1}]')
+    monkeypatch.setattr(s.urllib.request, "urlopen", urlopen)
+    monkeypatch.setenv("GH_TOKEN", "ghp_test")
+    monkeypatch.setenv(s.GH_HTTP, "1")
+    assert tickets.gh(f"repos/{REPO}/issues?state=open") == [{"number": 1}]
+    assert seen == [(f"https://api.github.com/repos/{REPO}/issues?state=open", "Bearer ghp_test")]
+    with pytest.raises(subprocess.CalledProcessError):
+        approval.gh(f"repos/{REPO}/issues", "-X", "POST", payload={"title": "x"})
+    with pytest.raises(subprocess.CalledProcessError):
+        tickets.gh(f"repos/{REPO}/git/ref/missing")
+    assert len(seen) == 2, "a write never reaches GitHub"
+    s.GH_MEMO = {}
+    try:
+        tickets.gh("repos/a/b/issues")
+        tickets.gh("repos/a/b/issues")
+    finally:
+        s.GH_MEMO = None
+    assert len(seen) == 3, "one live read asks GitHub once per path"

@@ -2,14 +2,18 @@
 
 The startup dashboard: one page with tabs (Overview, Needs you, Goals, Documents, Progress trace, Roadmap, Scope and
 journey, Team and board, Agent activity, Decisions, Approvals inbox, Costs), built from the repo and GitHub.
-The dashboard workflow rebuilds it on every merge to main and every six hours, and serves it at the host in
+The dashboard workflow rebuilds it on every merge to main and once a day, and serves it at the host in
 founder/dashboard.json behind a login: Cloudflare Pages behind Cloudflare Access (the default), or a Vercel
 project behind Vercel Authentication on all deployments. The Claude page from publish-views is the backup.
+On Vercel the GitHub half (tickets, activity, approvals, costs, Needs you) is also live: `build` adds a
+function, /api/live (tools/dashboard_live.py), that reads GitHub with a read-only token (S2S_GITHUB_TOKEN, set
+on the Vercel project by the founder) and the page asks it every minute while open, so no deploy is needed for it.
 
   python tools/build_dashboard.py build [--out DIR] [--offline] [--summary FILE]
                                        # DIR/index.html (default .dashboard/); FILE: the portfolio summary
   python tools/build_dashboard.py guard [--github-output FILE]    # may this build be deployed? (CI)
   python tools/build_dashboard.py verify                          # after a deploy: is it behind the login? (CI)
+  python tools/build_dashboard.py live                            # the live GitHub half as JSON (what /api/live serves)
 
 `build` never fails because GitHub is unreachable: the repo tabs are still built and the page says which
 GitHub data is missing. `guard` fails closed. With provider "cloudflare" (the default) it allows a deploy
@@ -28,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import html
 import json
 import os
@@ -80,6 +85,13 @@ VERCEL_PROJECT = re.compile(r"^[a-z0-9]([a-z0-9._-]{0,98}[a-z0-9])?$")
 VERCEL_TEAM = re.compile(r"^[a-z0-9][a-z0-9_-]{0,99}$")
 VERCEL_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 SUMMARY_SCHEMA = 1
+LIVE_URL = "/api/live"
+LIVE_DIR = "api/_live"        # in the deploy: the tools and the few founder files the live function reads
+LIVE_BASE = "live-base.json"  # the repo half Needs you also reads (decisions waiting, founder items)
+LIVE_FILES = ("project.json", "dashboard.json", "gates.json", "heartbeats.json", "finance.json")
+LIVE_TOKEN = "S2S_GITHUB_TOKEN"
+LIVE_MARKER = '"s2s":"live"'
+LIVE_SECONDS = 60             # how long Vercel's cache keeps one answer; the page asks once a minute
 
 
 def settings(root: Path) -> dict[str, Any]:
@@ -605,16 +617,94 @@ def build(root: Path, offline: bool = False, now: dt.datetime | None = None) -> 
         "setup": setup(root, offline, now),
         "github": {"ok": False, "why": "built offline"} if offline else github_data(root, cfg_dash, month, now),
     }
-    try:
-        hours = float(cfg_dash.get("stale_hours") or STALE_HOURS)
-    except (TypeError, ValueError):
-        hours = STALE_HOURS
-    data["needs"] = needs_you(data, now, hours)
+    data["needs"] = needs_you(data, now, stale_hours(cfg_dash))
     data["money"] = money(root, data, month)
+    data["live"] = {"url": LIVE_URL if live_on(cfg_dash) else "", "sig": signature(live_part(data))}
     repo_name = data["github"].get("repo") or proj.get("repo", "")
     data["rebuild_url"] = (f"https://github.com/{repo_name}/actions/workflows/dashboard.yml"
                            if re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(repo_name)) else "")
     return data
+
+
+def stale_hours(cfg_dash: dict[str, Any]) -> float:
+    try:
+        return float(cfg_dash.get("stale_hours") or STALE_HOURS)
+    except (TypeError, ValueError):
+        return STALE_HOURS
+
+
+# --- the live GitHub half (Vercel only) ---------------------------------------------------------------------
+
+def live_on(cfg_dash: dict[str, Any]) -> bool:
+    """Only a Vercel host runs the live function; Cloudflare Pages keeps the rebuilt page alone."""
+    return provider(cfg_dash) == "vercel" and bool(str(cfg_dash.get("host") or "").strip())
+
+
+def live_part(data: dict[str, Any]) -> dict[str, Any]:
+    return {"github": data.get("github") or {}, "needs": data.get("needs") or {}, "money": data.get("money") or {}}
+
+
+def signature(part: dict[str, Any]) -> str:
+    """Changes when the GitHub half does, so the page redraws only then."""
+    return hashlib.sha256(json.dumps(part, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+
+
+def live_base(data: dict[str, Any]) -> dict[str, Any]:
+    road = (data.get("repo") or {}).get("roadmap") or {}
+    return {"repo": (data.get("github") or {}).get("repo") or data["project"].get("repo", ""),
+            "data": {"repo": {"approved_words": (data.get("repo") or {}).get("approved_words") or ["Approved"],
+                              "roadmap": {"decisions_waiting": road.get("decisions_waiting") or [],
+                                          "blockers": road.get("blockers") or []}}}}
+
+
+def live(root: Path, now: dt.datetime | None = None) -> dict[str, Any]:
+    """The GitHub half, Needs you and money, read fresh: what /api/live answers. Never writes to GitHub."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    cfg_dash = settings(root)
+    try:
+        base = json.loads(s.read(root / LIVE_BASE) or "{}")
+    except ValueError:
+        base = {}
+    month = now.strftime("%Y-%m")
+    s.GH_MEMO = {}
+    try:
+        data: dict[str, Any] = {"repo": ((base.get("data") or {}).get("repo")) or {},
+                                "github": github_data(root, cfg_dash, month, now)}
+    finally:
+        s.GH_MEMO = None
+    data["needs"] = needs_you(data, now, stale_hours(cfg_dash))
+    data["money"] = money(root, data, month)
+    part = live_part(data)
+    return {"s2s": "live", "ok": bool(data["github"].get("ok")), "why": data["github"].get("why", ""),
+            "at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "sig": signature(part), **part}
+
+
+def write_live(root: Path, out: Path, data: dict[str, Any]) -> bool:
+    """Put the live function next to the page: api/live.py, the tools it runs and the founder files it reads.
+    Nothing secret: the token is only ever on the Vercel project, and the whole deploy sits behind its login."""
+    if not (data.get("live") or {}).get("url"):
+        return False
+    here = Path(__file__).resolve().parent
+    lib = out / LIVE_DIR
+    (lib / "tools").mkdir(parents=True, exist_ok=True)
+    (lib / "founder").mkdir(parents=True, exist_ok=True)
+    for f in sorted(here.glob("*.py")):
+        if f.name != "dashboard_live.py":
+            (lib / "tools" / f.name).write_text(s.read(f), encoding="utf-8", newline="\n")
+    for name in LIVE_FILES:
+        text = s.read(root / "founder" / name)
+        if text:
+            (lib / "founder" / name).write_text(text, encoding="utf-8", newline="\n")
+    (lib / LIVE_BASE).write_text(json.dumps(live_base(data), ensure_ascii=False), encoding="utf-8", newline="\n")
+    (out / "api" / "live.py").write_text(s.read(here / "dashboard_live.py"), encoding="utf-8", newline="\n")
+    (out / "vercel.json").write_text(json.dumps({"functions": {"api/live.py": {
+        "maxDuration": 30, "includeFiles": f"{LIVE_DIR}/**"}}}, indent=1) + "\n", encoding="utf-8", newline="\n")
+    return True
+
+
+def cmd_live(a: argparse.Namespace) -> int:
+    print(json.dumps(live(a.root), ensure_ascii=False, indent=1))
+    return 0
 
 
 def money(root: Path, data: dict[str, Any], month: str) -> dict[str, Any]:
@@ -709,7 +799,8 @@ def cmd_build(a: argparse.Namespace) -> int:
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8", newline="\n")
     gh_ok = data["github"].get("ok")
     print(f"wrote {out / 'index.html'} at {data['commit'] or 'no commit'}; GitHub data: "
-          + ("included" if gh_ok else f"missing ({data['github'].get('why')})"))
+          + ("included" if gh_ok else f"missing ({data['github'].get('why')})")
+          + ("; live GitHub data at /api/live" if write_live(a.root, out, data) else ""))
     return 0
 
 
@@ -962,8 +1053,10 @@ def verify(cfg: dict[str, Any], marker: str = MARKER, what: str = "dashboard") -
         return 0
     fix = "Turn on Vercel Authentication for All Deployments" if provider(cfg) == "vercel" else "Turn on Cloudflare Access"
     bad = 0
-    for url in (f"https://{name}/" for name in addresses(cfg)):
-        state = exposed(url, marker)
+    live_check = what == "dashboard" and live_on(cfg)
+    for url, mark in ((u, m) for name in addresses(cfg) for u, m in
+                      ((f"https://{name}/", marker), *(((f"https://{name}{LIVE_URL}", LIVE_MARKER),) if live_check else ()))):
+        state = exposed(url, mark)
         if state == "EXPOSED":
             bad = 1
             print(f"EXPOSED: {url} serves the {what} without a login. {fix} for it now.")
@@ -985,8 +1078,9 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--summary", type=Path, help="also write the portfolio summary here")
     sub.add_parser("guard", parents=[common]).add_argument("--github-output", default="")
     sub.add_parser("verify", parents=[common])
+    sub.add_parser("live", parents=[common])
     a = ap.parse_args(argv)
-    return {"build": cmd_build, "guard": cmd_guard, "verify": cmd_verify}[a.cmd](a)
+    return {"build": cmd_build, "guard": cmd_guard, "verify": cmd_verify, "live": cmd_live}[a.cmd](a)
 
 
 if __name__ == "__main__":

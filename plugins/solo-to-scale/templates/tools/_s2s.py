@@ -7,8 +7,11 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import os
 import re
 import subprocess
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +58,43 @@ def git(root: Path, *args: str) -> str | None:
         return None
     return out.stdout if out.returncode == 0 else None
 
+
+
+# --- GitHub over HTTPS, for where the gh CLI isn't installed --------------------------------------------------
+
+GH_API = "https://api.github.com"
+GH_HTTP = "S2S_GH_HTTP"  # "1": tickets.gh and approval.gh call GitHub here instead of the gh CLI (the live dashboard)
+GH_MEMO: dict[str, Any] | None = None  # a dict while one live read runs: each GET path is fetched once
+
+
+def gh_http(*args: str, payload: dict | None = None, timeout: float = 20) -> Any:
+    """What `gh api ARGS` returns, over HTTPS with GH_TOKEN. Only GET: the token that uses this is read-only.
+    A failure raises subprocess.CalledProcessError, as the gh CLI's non-zero exit does, so callers stay the same."""
+    path, rest, method = args[0] if args else "", list(args[1:]), "GET"
+    while rest:
+        flag = rest.pop(0)
+        if flag in ("-X", "--method") and rest:
+            method = rest.pop(0).upper()
+        else:
+            raise ValueError(f"gh_http: unsupported argument {flag}")
+    if method != "GET" or payload is not None:
+        raise subprocess.CalledProcessError(1, ["gh", "api", *args], "", "read-only: only GET over HTTPS")
+    if GH_MEMO is not None and path in GH_MEMO:
+        return GH_MEMO[path]
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    req = urllib.request.Request(f"{GH_API}/{path.lstrip('/')}", headers={
+        "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "solo-to-scale-dashboard", **({"Authorization": f"Bearer {token}"} if token else {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - a fixed https address
+            body = resp.read().decode("utf-8")
+    except (urllib.error.URLError, OSError) as exc:
+        code = getattr(exc, "code", None)
+        raise subprocess.CalledProcessError(1, ["gh", "api", path], "", f"HTTP {code or 'error'}") from exc
+    out = json.loads(body or "null")
+    if GH_MEMO is not None:
+        GH_MEMO[path] = out
+    return out
 
 def cells(line: str) -> list[str]:
     return [c.strip() for c in line.strip().strip("|").split("|")]
