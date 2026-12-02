@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.20.0 (2026-12-02)
+
+- **Pipelines for the non-code objectives.** A co-founder, design partners, advisors and a funding round are now tracked on the dashboard: `founder/pipelines.json` names each pipeline and its stages, and each person or firm is one GitHub issue (`pipeline`, `pipeline:<id>`, `stage:<stage>`, with Next, Due, Owner and Amount lines). The Overview gains a **Next focus** card (cards by stage and the most urgent next action per pipeline, overdue first) and a **Pipelines** tab lists every card. It rides the live GitHub half, so a moved card shows within a minute with no deploy or Actions minutes, and a pipeline can feed a key result (a count, or an amount such as money committed) so its objective moves as cards move. New `tools/pipelines.py` (`check`, `show`, `labels`, `add`, `move`, `next`); `check_governance` checks the file.
+
 ## v2.19.0 (2026-12-02)
 
 - **A live dashboard on Vercel.** The GitHub half of the page (tickets, agent activity, approvals, costs, Needs you, runway) now updates within about a minute, without a deploy or any Actions minutes. The deploy carries a small function, `/api/live` (`tools/dashboard_live.py`), that reads GitHub with a read-only token, `S2S_GITHUB_TOKEN`, which the founder adds to the Vercel project. The open page asks it once a minute while visible and redraws when something changed and the reader is idle; Vercel's cache keeps each answer a minute, so GitHub is asked at most once a minute. The function refuses any write, sits behind the same Vercel Authentication, and the deploy check now also fails if an anonymous visitor gets its answer. The handbook, "Live updates", has the one-time setup.

@@ -827,3 +827,15 @@ def test_github_over_https_only_reads_and_fails_like_the_cli(monkeypatch):
     finally:
         s.GH_MEMO = None
     assert len(seen) == 3, "one live read asks GitHub once per path"
+
+
+def test_pipelines_come_with_the_github_half_and_the_live_function_reads_them(root, fake, tmp_path):
+    import pipelines  # noqa: PLC0415
+    (root / "founder/pipelines.json").write_text(json.dumps(pipelines.TEMPLATE), encoding="utf-8")
+    fake.make("Example Ventures", "**Next:** Send the deck\n**Amount:** 25000", ["pipeline", "pipeline:investors", "stage:intro"])
+    d = bd.build(root, now=NOW)
+    inv = {p["id"]: p for p in d["github"]["pipelines"]}["investors"]
+    assert inv["focus"]["next"] == "Send the deck" and inv["pipeline_amount"] == 25000
+    assert d["repo"]["pipeline_problems"] == [] and "pipelines.json" in bd.LIVE_FILES
+    (root / "founder/pipelines.json").write_text("{", encoding="utf-8")
+    assert bd.build(root, offline=True, now=NOW)["repo"]["pipeline_problems"] == ["founder/pipelines.json is not valid JSON"]

@@ -57,6 +57,7 @@ import doctor  # noqa: E402
 import finance  # noqa: E402
 import goals  # noqa: E402
 import heartbeat  # noqa: E402
+import pipelines  # noqa: E402
 import tickets  # noqa: E402
 
 PAGE = Path(__file__).resolve().parent / "dashboard.html"
@@ -88,7 +89,7 @@ SUMMARY_SCHEMA = 1
 LIVE_URL = "/api/live"
 LIVE_DIR = "api/_live"        # in the deploy: the tools and the few founder files the live function reads
 LIVE_BASE = "live-base.json"  # the repo half Needs you also reads (decisions waiting, founder items)
-LIVE_FILES = ("project.json", "dashboard.json", "gates.json", "heartbeats.json", "finance.json")
+LIVE_FILES = ("project.json", "dashboard.json", "gates.json", "heartbeats.json", "finance.json", "pipelines.json")
 LIVE_TOKEN = "S2S_GITHUB_TOKEN"
 LIVE_MARKER = '"s2s":"live"'
 LIVE_SECONDS = 60             # how long Vercel's cache keeps one answer; the page asks once a minute
@@ -169,6 +170,7 @@ def repo_data(root: Path, cfg_dash: dict[str, Any]) -> dict[str, Any]:
                  "rubric": heartbeat.rubric(pol, r)} for r in heartbeat.BUDGET_ROLES}
     return {
         "goals": goals.build(root),
+        "pipeline_problems": pipelines.problems(pipelines.load(root)),
         "documents": grouped_documents(root, cfg_dash.get("documents") or DEFAULT_DOCS),
         "roadmap": build_roadmap.build(root),
         "schedule": schedule(root, cfg),
@@ -566,7 +568,12 @@ def github_data(root: Path, cfg_dash: dict[str, Any], month: str, now: dt.dateti
             ctl = {"all": None, "roles": {}, "url": "", "unknown": True}
         at = now or dt.datetime.now(dt.timezone.utc)  # a /wake the next run hasn't spent yet shows on its agent
         ctl["woken"] = {r: w for r in tickets.ROLES if (w := control.woken(ctl, r, c["entries"], at))}
+        try:  # one more read: the founder's pipelines (co-founder, partners, investors), never fatal
+            pipes = pipelines.board(hub, root, at.date())
+        except (subprocess.CalledProcessError, FileNotFoundError, ValueError, KeyError, TypeError):
+            pipes = []
         return {"ok": True, "control": ctl, "repo": repo, "activity": activity[-limit:], "tickets": open_tickets,
+                "pipelines": pipes,
                 "approvals": approvals(hub, root), "costs": c, "merged": merged,
                 "trends": trends(recent_runs + c["entries"], activity, merged, now),
                 "eval_results": eval_results(recent_runs + c["entries"])}

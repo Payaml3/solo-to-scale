@@ -562,6 +562,15 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
 .goalline, .schema.sys a.fact, .crew a { transition: border-color 150ms ease, transform 160ms var(--ease-out); }
 .goalline:active { transform: scale(0.995); } .crew a:active, .schema.sys a.fact:active { transform: scale(0.97); }
 @media (forced-colors: active) { .dstack i { forced-color-adjust: none; border: 1px solid CanvasText; } }
+/* Pipelines: the founder's non-code work (co-founder, partners, advisors, investors), one row each */
+.pipe { padding: 10px 0; border-top: 1px solid var(--line); } .pipe:first-of-type { border-top: 0; }
+.ph { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; justify-content: space-between; }
+.funnel { display: flex; gap: 3px; margin: 6px 0; list-style: none; padding: 0; overflow-x: auto; }
+.funnel li { flex: 1 1 0; min-width: 64px; background: var(--sunk); border-radius: 5px; padding: 4px 6px; font-size: .72rem; color: var(--muted); }
+.funnel li b { display: block; font: 600 .95rem/1.3 var(--mono); color: var(--ink); }
+.funnel li.on { background: color-mix(in srgb, var(--done) 14%, var(--sunk)); }
+@media (max-width: 600px) { .funnel { flex-wrap: wrap; } .funnel li { flex: 1 1 28%; } }
+.focus { font-size: .85rem; } .late { color: var(--waiting); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -1176,7 +1185,7 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
 
   // --- tabs ---------------------------------------------------------------------------------------------
   var TABS = [
-    ["overview", "Overview", overview], ["needs", "Needs you", needsTab], ["goals", "Goals", goalsTab], ["documents", "Documents", documentsTab], ["trace", "Progress trace", traceTab],
+    ["overview", "Overview", overview], ["needs", "Needs you", needsTab], ["goals", "Goals", goalsTab], ["pipelines", "Pipelines", pipelinesTab], ["documents", "Documents", documentsTab], ["trace", "Progress trace", traceTab],
     ["roadmap", "Roadmap", roadmapTab], ["scope", "Scope and journey", scopeTab], ["team", "Team and board", teamTab],
     ["activity", "Agent activity", activityTab], ["decisions", "Decisions", decisionsTab],
     ["approvals", "Approvals inbox", approvalsTab], ["costs", "Costs", costsTab]
@@ -1551,6 +1560,7 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
       el("div", { cls: "teamgrid" }, teamHub(crewAll), teamNow(crewAll)),
       el("p", { cls: "note", style: "margin:4px 0 0" }, el("a", { href: "#team", text: "Every agent's card in Team and board" }), " · ", el("a", { href: "#activity", text: "what they did, in Agent activity" }))) : null;
     return [G.ok ? null : ghMissing(), setupPanel(), goalLine(), tiles,
+      focusPanel(),
       systemPanel(crewAll),
       teamPanel,
       el("div", { cls: "cols2" },
@@ -1610,6 +1620,91 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
 
   // --- goals: founder/goals.json, through tools/goals.py --------------------------------------------------
   var GOALS = R.goals || {}, OBJS = GOALS.objectives || [];
+  // --- pipelines: founder/pipelines.json + one GitHub issue per person or firm (tools/pipelines.py) ---------
+  var PIPES = G.ok ? (G.pipelines || []) : [];
+  // A pipeline that feeds a key result (key_result, measure, counts_from) sets its current value live,
+  // so the key result and its objective move as cards move on GitHub, without editing goals.json.
+  (function () {
+    PIPES.forEach(function (p) {
+      if (!p.key_result) return;
+      OBJS.forEach(function (o) {
+        var hit = false;
+        (o.key_results || []).forEach(function (k) {
+          if (k.id !== p.key_result) return;
+          k.current = p.value; k.live = p.id; hit = true;
+          var base = Number(k.baseline) || 0, tgt = Number(k.target);
+          k.progress = k.target === null || k.target === undefined || isNaN(tgt) ? null : tgt === base ? (p.value === tgt ? 1 : 0) : Math.max(0, Math.min(1, (p.value - base) / (tgt - base)));
+        });
+        if (!hit) return;
+        var known = (o.key_results || []).filter(function (k) { return k.progress !== null && k.progress !== undefined; });
+        o.progress = known.length ? known.reduce(function (a, k) { return a + k.progress; }, 0) / known.length : null;
+      });
+    });
+  })();
+  function cash(v, cur) {
+    if (v === null || v === undefined) return "–";
+    var sym = { GBP: "£", USD: "$", EUR: "€" }[cur] || "", n = Number(v);
+    var t = n >= 1e6 ? (Math.round(n / 1e5) / 10) + "m" : n >= 1e3 ? (Math.round(n / 100) / 10) + "k" : String(Math.round(n));
+    return sym ? sym + t : t + (cur ? " " + cur : "");
+  }
+  function pipeValue(p) {
+    if (p.measure === "amount") return cash(p.value, p.currency) + " " + p.counts_from.replace(/-/g, " ") + (p.target_amount ? " of " + cash(p.target_amount, p.currency) : "")
+      + (p.pipeline_amount ? " \u00b7 " + cash(p.pipeline_amount, p.currency) + " still open" : "");
+    return p.value + " " + p.counts_from.replace(/-/g, " ");
+  }
+  function funnel(p) {
+    var last = p.stages.length - 1;
+    return el("ol", { cls: "funnel", "aria-label": p.title + " by stage" }, p.stages.map(function (s, i) {
+      return el("li", { cls: i === last && s.count ? "on" : null, title: s.count + " at " + s.label }, el("b", { text: String(s.count) }), s.label);
+    }));
+  }
+  function dueText(c) {
+    if (!c.due) return null;
+    return el("span", { cls: c.overdue ? "late" : "muted", text: (c.overdue ? "overdue, was due " : "due ") + dayText(c.due) });
+  }
+  function focusLine(p) {
+    var c = p.focus;
+    if (!c) return el("p", { cls: "focus empty", text: p.active ? "" : "No open cards. Add one with tools/pipelines.py add " + p.id + " “Name”." });
+    return el("p", { cls: "focus" }, el("b", { text: "Next: " }), c.next ? c.next : el("span", { cls: "late", text: "no next action set" }), " · ",
+      link("#" + c.number + " " + c.title, c.url), " ", pill(c.stage.replace(/-/g, " "), "progress"), " ", dueText(c), c.owner ? el("span", { cls: "muted", text: " · " + c.owner }) : null);
+  }
+  function pipeHead(p, withLink) {
+    var tags = [p.overdue ? pill(p.overdue + " overdue", "blocked") : null, p.no_next ? pill(p.no_next + " without a next action", "waiting") : null].filter(Boolean);
+    return el("div", { cls: "ph" }, el("div", null, el("b", { text: p.title }), p.key_result ? el("span", { cls: "muted", text: " · feeds " + p.key_result }) : p.objective ? el("span", { cls: "muted", text: " · " + p.objective }) : null, " ", tags),
+      el("span", { cls: "muted", text: pipeValue(p) + (p.lost ? " · " + p.lost + " dropped" : "") }));
+  }
+  function focusPanel() {
+    if (!G.ok) return null;
+    if (!PIPES.length) return (R.pipeline_problems || []).length ? panel("Next focus", "founder/pipelines.json needs fixing: " + R.pipeline_problems.join("; ")) : null;
+    return panel(["Next focus", "live"], "The non-code work toward the North Star: each pipeline's cards by stage and the most urgent next action. Move a card on GitHub and it shows here within a minute.",
+      PIPES.map(function (p) { return el("div", { cls: "pipe" }, pipeHead(p), funnel(p), focusLine(p)); }),
+      el("p", { cls: "note", style: "margin:8px 0 0" }, el("a", { href: "#pipelines", text: "Every card in Pipelines" })));
+  }
+  function pipelinesTab() {
+    var out = [];
+    if ((R.pipeline_problems || []).length) out.push(panel("founder/pipelines.json needs fixing", "tools/pipelines.py check lists the same.",
+      el("ul", { cls: "list" }, R.pipeline_problems.map(function (x) { return el("li", { text: x }); }))));
+    if (!G.ok) { out.push(ghMissing()); return out; }
+    if (!PIPES.length) {
+      out.push(panel("Pipelines", null, el("p", { cls: "empty", text: "No pipelines yet. Name them in founder/pipelines.json (co-founder, design partners, advisors, investors), run tools/pipelines.py labels, then add one GitHub issue per person or firm with tools/pipelines.py add." })));
+      return out;
+    }
+    PIPES.forEach(function (p) {
+      var cols = [
+        { h: "Who", k: function (c) { return c.title; }, f: function (c) { return link("#" + c.number + " " + c.title, c.url); } },
+        { h: "Stage", k: function (c) { return c.stage === "lost" ? 99 : c.at; }, f: function (c) { return pill(c.stage.replace(/-/g, " "), c.stage === "lost" ? "cancelled" : c.at === p.stages.length - 1 ? "done" : "progress"); } },
+        { h: "Next action", f: function (c) { return c.next || (c.stage === "lost" || c.at === p.stages.length - 1 ? "" : el("span", { cls: "late", text: "not set" })); } },
+        { h: "Due", k: function (c) { return c.due || "9999"; }, f: function (c) { return dueText(c); } },
+        { h: "Owner", f: function (c) { return c.owner; } },
+        p.amounts ? { h: "Amount", num: true, k: function (c) { return c.amount || 0; }, f: function (c) { return c.amount === null ? "" : cash(c.amount, p.currency); } } : null,
+        { h: "Quiet", num: true, k: function (c) { return c.quiet; }, f: function (c) { return c.quiet === null ? "" : el("span", { cls: c.quiet >= 14 && c.stage !== "lost" ? "late" : "", text: c.quiet + "d" }); } }
+      ].filter(Boolean);
+      out.push(el("div", { cls: "panel" }, pipeHead(p), funnel(p), focusLine(p),
+        table(cols, p.cards, "No cards yet.", { filters: [{ label: "Stages", f: function (c) { return c.stage; } }], search: "Search names and next actions" })));
+    });
+    out.push(el("p", { cls: "note" }, "Each card is a GitHub issue labelled pipeline, pipeline:<id> and stage:<stage>, with Next, Due, Owner and Amount lines in its body. Keep names, firms and stages only: no contact details."));
+    return out;
+  }
   function pctText(p) { return p === null || p === undefined ? "–" : Math.round(100 * p) + "%"; }
   function num(v, unit) {
     if (v === null || v === undefined) return "–";
@@ -1702,6 +1797,7 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
         return el("div", null,
           el("div", { cls: "krhead" }, k.id + " " + k.metric, el("span", { cls: "muted", text: num(k.current, k.unit) + " of " + num(k.target, k.unit) + (k.baseline === null || k.baseline === undefined ? "" : " (from " + num(k.baseline, k.unit) + ")") }),
             bar(k.progress || 0, 1, paceBar(k.progress, o.quarter, o)), pctText(k.progress), spark(k.history),
+            k.live ? pill("live from " + k.live + " pipeline", "progress") : null,
             k.stage ? pill("stage " + k.stage.stage + (k.stage.status ? ": " + k.stage.status : ""), k.stage.status || "todo") : null),
           el("div", { cls: "why", text: [k.owner ? "owner: " + roleName(k.owner) : "", k.updated ? "updated " + k.updated : "", k.stage && k.stage.name ? "proves the gate of " + k.stage.name : ""].filter(Boolean).join(" · ") }),
           mine.length ? el("ul", { cls: "inits" }, mine.map(function (i) {
