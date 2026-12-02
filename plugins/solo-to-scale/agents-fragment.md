@@ -9,6 +9,7 @@
 - The startup dashboard is built by the `dashboard` workflow (`tools/build_dashboard.py`). Never weaken its login or change `founder/dashboard.json` without the `deploy` gate.
 - The portfolio (`founder/portfolio.json`, `tools/build_portfolio.py`) only reads other ventures' summaries. Never act in another venture's repo from this one; its own team does that.
 - Significant decision: run `board-review` before the founder decides, then `record-decision` after.
+- Next stages: the board's standing advice is `founder/board/guidance.json`, kept current by the `board-guide` skill.
 - Approval gates: before any critical action listed in `founder/gates.json` (hire, budget, deploy, external messages, spending, decisions, pricing, legal), run the `gate` skill and wait. Only the founder's own `/approve` counts; fail closed.
 - Engineering standards: `docs/engineering-standards.md`. Journey and gates: `founder/playbook.md`.
 - Terms: phase (A to G), stage (1 to 30), slice (a shippable increment with an exit check, stages 13 to 17), story group (3 to 6 related stories in one session).

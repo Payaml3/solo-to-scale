@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.21.0 (2026-12-02)
+
+- **The board guides the next stages.** The advisory board's standing advice now lives in `founder/board/guidance.json`: readiness ladders (such as TRL and CRL, with the current and next level and what proves each), the phases ahead with their dates and gates, the assumptions with their plan, actual, "adjust if" line and lever, the next actions in order, and each advisor lens's question and watch metric. The Overview gains a **Board guidance** card (both ladders, the current gate with days left and checks met, and the board's next step) and a **Board guidance** tab shows the lot. A gate check, action or watch metric can name a metric (`pipeline:<id>`, `pipeline:<id>@<stage>`, `kr:<O1.1>`, `north-star`, `finance:runway_months`), so pipeline counts and runway move live and key results at each build. A current gate within 21 days and not met, or an assumption past its line, goes to Needs you.
+- **New `board-guide` skill.** It writes the guidance from a board brief (saved unchanged in `founder/board/`) and refreshes it through the four lenses in every weekly review and when a phase ends; a change comes as a PR the founder merges. New `tools/guidance.py` (`check`, `show`).
+
 ## v2.20.0 (2026-12-02)
 
 - **Pipelines for the non-code objectives.** A co-founder, design partners, advisors and a funding round are now tracked on the dashboard: `founder/pipelines.json` names each pipeline and its stages, and each person or firm is one GitHub issue (`pipeline`, `pipeline:<id>`, `stage:<stage>`, with Next, Due, Owner and Amount lines). The Overview gains a **Next focus** card (cards by stage and the most urgent next action per pipeline, overdue first) and a **Pipelines** tab lists every card. It rides the live GitHub half, so a moved card shows within a minute with no deploy or Actions minutes, and a pipeline can feed a key result (a count, or an amount such as money committed) so its objective moves as cards move. New `tools/pipelines.py` (`check`, `show`, `labels`, `add`, `move`, `next`); `check_governance` checks the file.
