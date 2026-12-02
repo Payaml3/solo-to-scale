@@ -56,6 +56,7 @@ import control  # noqa: E402
 import doctor  # noqa: E402
 import finance  # noqa: E402
 import goals  # noqa: E402
+import guidance  # noqa: E402
 import heartbeat  # noqa: E402
 import pipelines  # noqa: E402
 import tickets  # noqa: E402
@@ -75,7 +76,7 @@ OVERDUE_DAYS, ESCALATE_DAYS = 7, 30   # anything waiting on the founder: overdue
 APPROVAL_OVERDUE_DAYS = 3             # an approval blocks an agent: overdue after 3 days; it expires after 14
 TREND_DAYS = 14
 # Order inside one urgency level: what only the founder can unblock first.
-NEED_ORDER = ("approval", "escalation", "budget", "blocked", "stuck", "decision", "founder item")
+NEED_ORDER = ("approval", "escalation", "budget", "blocked", "stuck", "decision", "board", "founder item")
 BLOCKED_HOURS = 24      # a blocked ticket with no update for this long shows in Needs you
 HOST = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 PAGES_PROJECT = re.compile(r"^[a-z0-9]([a-z0-9-]{0,56}[a-z0-9])?$")
@@ -168,8 +169,10 @@ def repo_data(root: Path, cfg_dash: dict[str, Any]) -> dict[str, Any]:
     memos = [d for d in documents(root, ["founder/board/*.md"]) if not d["path"].endswith("README.md")]
     beats = {r: {**{k: ((pol.get("roles") or {}).get(r) or {}).get(k) for k in ("enabled", "cron", "monthly_budget_usd")},
                  "rubric": heartbeat.rubric(pol, r)} for r in heartbeat.BUDGET_ROLES}
+    tree = goals.build(root)
     return {
-        "goals": goals.build(root),
+        "goals": tree,
+        "guidance": guidance.load(root, kr_values(tree)),
         "pipeline_problems": pipelines.problems(pipelines.load(root)),
         "documents": grouped_documents(root, cfg_dash.get("documents") or DEFAULT_DOCS),
         "roadmap": build_roadmap.build(root),
@@ -189,6 +192,15 @@ def repo_data(root: Path, cfg_dash: dict[str, Any]) -> dict[str, Any]:
         "approved_words": cfg.get("approved_words") or ["Approved"],
         "reports_to": dict(tickets.REPORTS_TO),
     }
+
+
+def kr_values(tree: dict[str, Any]) -> dict[str, Any]:
+    """Key result id (and north-star) -> current value, for the board's watch metrics."""
+    out = {kr.get("id"): kr.get("current") for o in tree.get("objectives") or [] for kr in o.get("key_results") or []
+           if isinstance(kr, dict) and kr.get("id")}
+    if isinstance(tree.get("north_star"), dict):
+        out["north-star"] = tree["north_star"].get("current")
+    return out
 
 
 PROFILE_SECTIONS = {"skills": "Skills", "model": "Model", "tools": "Tools", "never": "Never", "owns": "Owns",
@@ -526,6 +538,8 @@ def needs_you(data: dict[str, Any], now: dt.datetime, stale_hours: float = STALE
         if d.get("status") not in words:
             add("decision", f"{d.get('id')}: {d.get('decision', '')}", "", d.get("date"),
                 f"{d.get('status') or 'Open'} in {d.get('register') or 'a register'}")
+    for b in guidance.alerts(repo.get("guidance") or {}, gh_ if gh_.get("ok") else {}, now):
+        add("board", b["title"], "#board", b.get("since"), b.get("detail", ""))
     for b in road.get("blockers") or []:
         add("founder item", b.get("item", ""), "", "", f"needed by {b['needed_by']}" if b.get("needed_by") else "")
     rank = {"escalated": 0, "overdue": 1, "new": 2}
@@ -660,6 +674,7 @@ def live_base(data: dict[str, Any]) -> dict[str, Any]:
     road = (data.get("repo") or {}).get("roadmap") or {}
     return {"repo": (data.get("github") or {}).get("repo") or data["project"].get("repo", ""),
             "data": {"repo": {"approved_words": (data.get("repo") or {}).get("approved_words") or ["Approved"],
+                              "guidance": (data.get("repo") or {}).get("guidance") or {},
                               "roadmap": {"decisions_waiting": road.get("decisions_waiting") or [],
                                           "blockers": road.get("blockers") or []}}}}
 

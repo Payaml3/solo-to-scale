@@ -25,7 +25,7 @@ import s2s_render as r  # noqa: E402
 
 PROTOCOL_MARKER = " → ".join(["Define", "Analyse", "Decide"])
 OS_SKILLS = ("handoff", "record-decision", "weekly-review", "release-check", "publish-views", "claim",
-             "board-review", "product-design", "design-system", "init", "upgrade")
+             "board-review", "board-guide", "product-design", "design-system", "init", "upgrade")
 
 
 def git(repo: Path, *args: str) -> str | None:

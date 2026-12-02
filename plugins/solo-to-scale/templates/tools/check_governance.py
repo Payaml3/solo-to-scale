@@ -37,6 +37,7 @@ import build_roadmap  # noqa: E402
 import build_team  # noqa: E402
 import build_traceability  # noqa: E402
 import finance  # noqa: E402
+import guidance  # noqa: E402
 import pipelines  # noqa: E402
 import goals  # noqa: E402
 
@@ -128,6 +129,7 @@ def check(root: Path, base_ref: str, today: dt.date) -> tuple[list[str], list[st
     errors += instruction_size(root, cfg, tracked)
     errors += goals.problems(root)
     errors += [x if x.startswith("founder/") else f"founder/finance.json: {x}" for x in finance.problems(finance.load(root))]
+    errors += [f"{guidance.FILE}: {x}" for x in guidance.problems(root)]
     errors += [x if x.startswith("founder/") else f"{pipelines.FILE}: {x}" for x in pipelines.problems(pipelines.load(root))]
 
     for rel, mod in VIEW_DATA.items():

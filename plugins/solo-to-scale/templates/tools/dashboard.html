@@ -400,6 +400,27 @@ a.tile:active, .jp a:active { transform: scale(0.99); }
 }
 @keyframes fade { from { opacity: 0; } }
 @media print { nav, .theme { display: none; } }
+/* Board guidance: readiness ladders, the current gate and the phase timeline. */
+.gcard { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; }
+.glad { display: flex; gap: 20px; }
+.glad .v { font-size: 1.6rem; font-weight: 600; }
+.gchecks { list-style: none; margin: 6px 0 0; padding: 0; font-size: .875rem; }
+.gchecks li { display: flex; gap: 6px; padding: 2px 0; }
+.gchecks li.met { color: var(--done); }
+.gchecks .mark { width: 1em; flex: none; }
+.glevels { list-style: none; margin: 8px 0; padding: 0; }
+.glevels li { display: flex; gap: 10px; padding: 5px 8px; border-left: 3px solid var(--line); }
+.glevels li b { width: 1.2em; flex: none; font-family: var(--mono); }
+.glevels li.past { color: var(--muted); }
+.glevels li.now { border-left-color: var(--waiting); background: color-mix(in srgb, var(--waiting) 8%, transparent); }
+.glevels li.nx { border-left: 3px dashed var(--progress); }
+.gphases { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.gph { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.gph.on { border-color: var(--progress); }
+.gph.done { opacity: .7; }
+.gcard .bad, .gph .bad { color: var(--waiting); }
+.grid.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) { .gcard, .grid.g4 { grid-template-columns: minmax(0, 1fr); } }
 /* Desktop: the tabs are a sidebar on the left; on smaller screens they stay a strip along the top. */
 @media (min-width: 1000px) {
   body { display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100vh; }
@@ -1122,15 +1143,15 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
 
   // --- needs you: everything waiting on the founder, one list, oldest and most blocking first ----------------
   var NEED = D.needs || {}, NEEDS = NEED.items || [];
-  var NEED_WORDS = { approval: "approval", escalation: "escalation", budget: "budget stop", blocked: "blocked", stuck: "stuck", decision: "decision", "founder item": "founder item" };
-  var NEED_TILES = { approval: "Approvals", escalation: "Escalations", budget: "Budget stops", blocked: "Blocked", stuck: "Stuck work", decision: "Decisions", "founder item": "Founder items" };
-  var NEED_STATE = { approval: "waiting", escalation: "waiting", budget: "stopped", blocked: "blocked", stuck: "blocked", decision: "proposed", "founder item": "todo" };
+  var NEED_WORDS = { approval: "approval", escalation: "escalation", budget: "budget stop", blocked: "blocked", stuck: "stuck", decision: "decision", board: "board", "founder item": "founder item" };
+  var NEED_TILES = { approval: "Approvals", escalation: "Escalations", budget: "Budget stops", blocked: "Blocked", stuck: "Stuck work", decision: "Decisions", board: "Board", "founder item": "Founder items" };
+  var NEED_STATE = { approval: "waiting", escalation: "waiting", budget: "stopped", blocked: "blocked", stuck: "blocked", decision: "proposed", board: "current", "founder item": "todo" };
   function needAge(x) {
     if (x.age_days === null || x.age_days === undefined) return "";
     var d = Math.floor(x.age_days); return d < 1 ? "today" : d + (d === 1 ? " day" : " days");
   }
   function needItem(x) {
-    var head = x.url ? link(x.title, x.url) : el("span", { text: x.title });
+    var head = /^#[a-z]+$/.test(x.url || "") ? el("a", { href: x.url, text: x.title }) : x.url ? link(x.title, x.url) : el("span", { text: x.title });
     var a = x.kind === "approval" && x.url ? actions({ url: x.url }) : null;
     return el("li", null, pill(NEED_WORDS[x.kind] || x.kind, NEED_STATE[x.kind] || "todo"), " ", head,
       x.level !== "new" ? [" ", el("span", { cls: "lvl-" + x.level, text: x.level })] : null,
@@ -1183,9 +1204,118 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
       any ? trendTable(rows) : null);
   }
 
+  // --- board guidance: the advisory board's standing advice (founder/board/guidance.json) --------------------
+  // Readiness ladders, phases with gates, the assumptions and their levers, the next actions and each lens's watch
+  // metric. Numbers named by a metric move on their own: pipelines and runway are read live, key results at build.
+  var GUIDE = R.guidance || {};
+  var LENS_NAMES = { growth: "Growth", customer: "Customer", owner: "Owner", risk: "Risk" };
+  function gResolve(x) {
+    var m = String(x.metric || "");
+    if (/^pipeline:/.test(m)) {
+      var id = m.slice(9).split("@"), p = (G.pipelines || []).filter(function (q) { return q.id === id[0]; })[0];
+      if (p) {
+        if (!id[1]) return p.value;
+        var st = p.stages || [], i = st.map(function (q) { return q.id; }).indexOf(id[1]);
+        if (i >= 0) return st.slice(i).reduce(function (a, q) { return a + (q.count || 0); }, 0);
+      }
+    }
+    if (m === "finance:runway_months" && (D.money || {}).set) return D.money.runway_months;
+    return x.value;
+  }
+  function gGate(p) {
+    var checks = (p.checks || []).map(function (c) { var v = gResolve(c); return { c: c, v: v, met: c.target === null || c.target === undefined || v === null || v === undefined ? null : v >= c.target }; });
+    var met = checks.filter(function (c) { return c.met === true; }).length;
+    return { checks: checks, met: met, total: checks.length, ok: checks.length > 0 && (p.rule === "any" ? met >= 1 : met === checks.length) };
+  }
+  function gCurrent() {
+    var ph = GUIDE.phases || [], today = new Date().toISOString().slice(0, 10);
+    return ph.filter(function (p) { return p.status === "current"; })[0] ||
+      ph.filter(function (p) { return p.status !== "done" && p.to && p.to >= today.slice(0, p.to.length); })[0] || null;
+  }
+  function gDaysLeft(p) {
+    if (!p || !p.to) return null;
+    var end = p.to.length === 7 ? new Date(Date.UTC(+p.to.slice(0, 4), +p.to.slice(5, 7), 0)) : new Date(p.to + "T00:00:00Z");
+    return Math.ceil((end - Date.now()) / 86400000);
+  }
+  function gVal(x) { var v = gResolve(x); return v === null || v === undefined ? "–" : String(v) + (x.target !== null && x.target !== undefined ? " / " + x.target : ""); }
+  function gNextAction() { return (GUIDE.actions || []).filter(function (a) { return a.status === "doing"; })[0] || (GUIDE.actions || []).filter(function (a) { return a.status === "todo"; })[0]; }
+  function gLadder(lad) {
+    return el("div", { cls: "gl" }, el("div", { cls: "k", text: lad.id + " · " + lad.name }),
+      el("ol", { cls: "glevels", "aria-label": lad.name + ": now level " + lad.current + ", next " + lad.next },
+        (lad.levels || []).map(function (lv) {
+          var now = lv.level === lad.current, nx = lv.level === lad.next;
+          return el("li", { cls: (now ? "now" : nx ? "nx" : lv.level < lad.current ? "past" : ""), "aria-current": now ? "step" : null },
+            el("b", { text: String(lv.level) }), el("span", null, lv.name,
+              now ? [" ", pill("now", "blocked")] : nx ? [" ", pill("next", "current")] : null,
+              (now || nx) && (lv.proof || lv.when) ? el("div", { cls: "why", text: [lv.proof, lv.when].filter(Boolean).join(" · ") }) : null));
+        })),
+      lad.claim_next_when ? el("p", { cls: "note", text: "Claim " + lad.id + " " + lad.next + " when: " + lad.claim_next_when }) : null);
+  }
+  function gChecks(p) {
+    var st = gGate(p);
+    return el("ul", { cls: "gchecks" }, st.checks.map(function (c) {
+      return el("li", { cls: c.met ? "met" : "" }, el("span", { cls: "mark", "aria-hidden": "true", text: c.met ? "✓" : c.met === false ? "○" : "·" }),
+        c.c.text, c.c.metric || c.c.target !== null && c.c.target !== undefined ? el("span", { cls: "muted", text: " (" + gVal(c.c) + ")" }) : null);
+    }));
+  }
+  function boardCard() {
+    if (!GUIDE.set) return null;
+    var p = gCurrent(), st = p ? gGate(p) : null, left = gDaysLeft(p), a = gNextAction();
+    var adjust = (GUIDE.assumptions || []).filter(function (x) { return x.status === "adjust"; }).length;
+    return panel("Board guidance", (GUIDE.headline || "The advisory board's advice") + (GUIDE.updated ? " · updated " + GUIDE.updated : ""),
+      el("div", { cls: "gcard" },
+        el("div", { cls: "glad" }, (GUIDE.ladders || []).map(function (l) {
+          return el("div", null, el("div", { cls: "k", text: l.id }), el("div", { cls: "v" }, String(l.current === null ? "?" : l.current), el("small", { text: " → " + (l.next === null ? "?" : l.next) })),
+            el("div", { cls: "s", text: ((l.levels || []).filter(function (lv) { return lv.level === l.current; })[0] || {}).name || l.name }));
+        })),
+        p ? el("div", null, el("div", { cls: "k", text: "Now: " + p.name + (p.to ? " · gate " + (left < 0 ? Math.abs(left) + " days past due" : "in " + left + " days") : "") }),
+          el("div", { cls: "gate" }, el("b", { text: "Gate: " }), p.gate), gChecks(p),
+          el("p", { cls: "note", style: "margin:4px 0 0", text: st.met + " of " + st.total + " met, " + (p.rule === "any" ? "any one" : "all") + " needed" }))
+          : el("p", { cls: "empty", text: "No current phase." }),
+        el("div", null, el("div", { cls: "k", text: "Board's next step" }), a ? el("p", { cls: "goal", style: "margin:2px 0", text: a.text }) : el("p", { cls: "empty", text: "No open actions." }),
+          adjust ? el("p", { cls: "bad", text: adjust + (adjust === 1 ? " assumption is" : " assumptions are") + " past the line: pull the lever." }) : null,
+          el("p", { cls: "note", style: "margin:6px 0 0" }, el("a", { href: "#board", text: "Ladders, gates, assumptions and lenses" })))));
+  }
+  function boardTab() {
+    if (!GUIDE.set) return [panel("Board guidance", GUIDE.error || "No founder/board/guidance.json yet. The board-guide skill writes it from a board brief, then keeps it current in the weekly review.")];
+    var cur = gCurrent();
+    var lenses = el("div", { cls: "grid g4" }, (GUIDE.lenses || []).map(function (x) {
+      return el("div", { cls: "tile" }, el("div", { cls: "k", text: (LENS_NAMES[x.lens] || x.lens) + " lens" }),
+        el("div", { cls: "v", text: gVal(x) }), el("div", { cls: "s", text: x.watch }),
+        el("div", { cls: "why", text: x.question }), x.today ? el("div", { cls: "why", text: "Today: " + x.today }) : null);
+    }));
+    var phases = el("ol", { cls: "gphases" }, (GUIDE.phases || []).map(function (p) {
+      var st = gGate(p), left = gDaysLeft(p);
+      return el("li", { cls: "gph " + p.status + (p === cur ? " on" : "") },
+        el("div", { cls: "k", text: [p.from, p.to].filter(Boolean).join(" to ") }),
+        el("div", { cls: "name" }, el("b", { text: p.name }), " ", pill(p === cur ? "current" : p.status, p.status === "done" ? "done" : p === cur ? "current" : "todo"),
+          p === cur && left !== null ? el("span", { cls: left < 0 ? "bad" : "muted", text: left < 0 ? " " + Math.abs(left) + " days past due" : " " + left + " days left" }) : null),
+        p.work ? el("p", { cls: "why", text: p.work }) : null,
+        el("div", { cls: "gate" }, el("b", { text: st.ok ? "Gate met: " : "Gate: " }), p.gate), gChecks(p),
+        p.yes || p.no ? el("p", { cls: "why", text: [p.yes ? "Yes: " + p.yes : "", p.no ? "No: " + p.no : ""].filter(Boolean).join(" · ") }) : null);
+    }));
+    var ASTATE = { estimate: "todo", "on track": "done", adjust: "blocked", kept: "done", adjusted: "current", dropped: "todo" };
+    return [
+      GUIDE.summary ? el("p", { cls: "goal", text: GUIDE.summary }) : null,
+      panel("Watch metrics", "Each advisor lens's question and the one number it watches. Pipelines and runway update live.", lenses),
+      panel("Readiness", "Where the company is now on each ladder and the next level to claim. The gap between the two is what investors will price.",
+        el("div", { cls: "cols2" }, (GUIDE.ladders || []).map(gLadder))),
+      panel("Stages and gates", "Each phase, its dates and the gate that ends it. A check with a metric moves on its own.", phases),
+      panel("Next actions", "In order. Each one feeds the current gate.", table([
+        { h: "", f: function (r) { return pill(r.status, r.status === "done" ? "done" : r.status === "doing" ? "current" : "todo"); } },
+        { h: "Action", f: function (r) { return r.link ? (/^#/.test(r.link) ? el("a", { href: r.link, text: r.text }) : link(r.text, r.link)) : r.text; } },
+        { h: "Feeds", f: function (r) { return r.feeds; } },
+        { h: "Now", f: function (r) { return r.metric || r.value !== null && r.value !== undefined ? gVal(r) : ""; } }], GUIDE.actions || [], "No actions yet.")),
+      panel("Assumptions and levers", "Every number the plan rests on. If one misses its line, pull the lever before spending more.", table([
+        { h: "Assumption", f: function (r) { return r.name; } }, { h: "Plan", f: function (r) { return r.plan; } },
+        { h: "Actual", f: function (r) { return r.actual || "–"; } }, { h: "Adjust if", f: function (r) { return r.adjust_if; } },
+        { h: "Lever", f: function (r) { return r.lever; } }, { h: "", f: function (r) { return pill(r.status, ASTATE[r.status] || "todo"); } }], GUIDE.assumptions || [], "No assumptions yet.")),
+      el("p", { cls: "note", text: "Advice from Claude in the board's advisor roles, not from real people, and not legal or financial advice." + (GUIDE.source ? " Source: " + GUIDE.source + "." : "") })];
+  }
+
   // --- tabs ---------------------------------------------------------------------------------------------
   var TABS = [
-    ["overview", "Overview", overview], ["needs", "Needs you", needsTab], ["goals", "Goals", goalsTab], ["pipelines", "Pipelines", pipelinesTab], ["documents", "Documents", documentsTab], ["trace", "Progress trace", traceTab],
+    ["overview", "Overview", overview], ["needs", "Needs you", needsTab], ["goals", "Goals", goalsTab], ["pipelines", "Pipelines", pipelinesTab], ["board", "Board guidance", boardTab], ["documents", "Documents", documentsTab], ["trace", "Progress trace", traceTab],
     ["roadmap", "Roadmap", roadmapTab], ["scope", "Scope and journey", scopeTab], ["team", "Team and board", teamTab],
     ["activity", "Agent activity", activityTab], ["decisions", "Decisions", decisionsTab],
     ["approvals", "Approvals inbox", approvalsTab], ["costs", "Costs", costsTab]
@@ -1561,6 +1691,7 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
       el("p", { cls: "note", style: "margin:4px 0 0" }, el("a", { href: "#team", text: "Every agent's card in Team and board" }), " · ", el("a", { href: "#activity", text: "what they did, in Agent activity" }))) : null;
     return [G.ok ? null : ghMissing(), setupPanel(), goalLine(), tiles,
       focusPanel(),
+      boardCard(),
       systemPanel(crewAll),
       teamPanel,
       el("div", { cls: "cols2" },
