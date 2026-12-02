@@ -11,7 +11,7 @@ Fails if:
   5. founder/roadmap.json, founder/team.json or founder/traceability.json is out of date with its sources
   6. AGENTS.md plus the root CLAUDE.md, or any other CLAUDE.md, is longer than `claude_md_max_lines`
   7. founder/goals.json is malformed, or slices.json names an objective it doesn't define
-  8. founder/finance.json is malformed
+  8. founder/finance.json or founder/pipelines.json is malformed
   9. the design gate: the branch moves the build (stage 13 or later) to Current or Passed while stage 9
      (Product design) or stage 11 (Design system) isn't Passed, or DESIGN.md or docs/design/brief.md is missing
 Warns (never fails) if:
@@ -37,6 +37,7 @@ import build_roadmap  # noqa: E402
 import build_team  # noqa: E402
 import build_traceability  # noqa: E402
 import finance  # noqa: E402
+import pipelines  # noqa: E402
 import goals  # noqa: E402
 
 PROTOCOL = "founder/operating-protocol.md"
@@ -127,6 +128,7 @@ def check(root: Path, base_ref: str, today: dt.date) -> tuple[list[str], list[st
     errors += instruction_size(root, cfg, tracked)
     errors += goals.problems(root)
     errors += [x if x.startswith("founder/") else f"founder/finance.json: {x}" for x in finance.problems(finance.load(root))]
+    errors += [x if x.startswith("founder/") else f"{pipelines.FILE}: {x}" for x in pipelines.problems(pipelines.load(root))]
 
     for rel, mod in VIEW_DATA.items():
         if (root / rel).exists() and s.read(root / rel) != s.dump(mod.build(root)):
