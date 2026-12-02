@@ -100,6 +100,8 @@ def request_body(gate: str, what: str, why: str, impact: str, scope: str, role: 
 # --- GitHub access (all reads fail closed) ---------------------------------------------------------------
 
 def gh(*args: str, payload: dict | None = None) -> Any:
+    if os.environ.get(s.GH_HTTP) == "1":
+        return s.gh_http(*args, payload=payload)
     cmd = ["gh", "api", *args]
     if payload is not None:
         cmd += ["--input", "-"]

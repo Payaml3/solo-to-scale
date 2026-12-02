@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -66,6 +67,8 @@ REF_LINE = re.compile(r"^\*\*(Parent|Blocked by):\*\*(.*)$", re.MULTILINE)
 
 
 def gh(*args: str, payload: dict | None = None) -> Any:
+    if os.environ.get(s.GH_HTTP) == "1":
+        return s.gh_http(*args, payload=payload)
     cmd = ["gh", "api", *args]
     if payload is not None:
         cmd += ["--input", "-"]

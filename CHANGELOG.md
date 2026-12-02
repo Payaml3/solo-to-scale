@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.19.0 (2026-12-02)
+
+- **A live dashboard on Vercel.** The GitHub half of the page (tickets, agent activity, approvals, costs, Needs you, runway) now updates within about a minute, without a deploy or any Actions minutes. The deploy carries a small function, `/api/live` (`tools/dashboard_live.py`), that reads GitHub with a read-only token, `S2S_GITHUB_TOKEN`, which the founder adds to the Vercel project. The open page asks it once a minute while visible and redraws when something changed and the reader is idle; Vercel's cache keeps each answer a minute, so GitHub is asked at most once a minute. The function refuses any write, sits behind the same Vercel Authentication, and the deploy check now also fails if an anonymous visitor gets its answer. The handbook, "Live updates", has the one-time setup.
+- **A daily rebuild.** With the GitHub half live, the dashboard workflow's schedule drops from every six hours to once a day; merges to main still deploy straight away.
+- `tools/tickets.py` and `tools/approval.py` can read GitHub over HTTPS where the gh CLI isn't installed (`S2S_GH_HTTP=1`, GET only).
+
 ## v2.18.0 (2026-11-27)
 
 - **Far fewer deploys.** The dashboard now rebuilds, and so deploys, only on a merge to main, every six hours and from its Rebuild now link. Agent runs and ticket activity no longer rebuild it, because hosts cap deploys (Vercel's free plan allows 100 a day across all projects) and the agents' activity was using them up. The header turns red after seven hours instead of four.
