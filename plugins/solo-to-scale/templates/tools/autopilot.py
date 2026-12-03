@@ -54,7 +54,8 @@ DEFAULTS = {"enabled": False, "plan_every_hours": 24, "max_runs_per_day": 12, "m
 # The model each role runs on (roles/*.yaml `tier`): strongest for architecture, mid-tier for the rest.
 MODELS = {"architect": "opus"}
 DEFAULT_MODEL = "sonnet"
-RUN_LIMIT_MINUTES = 65  # the agents workflow stops a run after 60 minutes
+RUN_LIMIT_MINUTES = 65  # the agents workflow stops a run after 60 minutes on GitHub's runners
+OWN_RUNNER_LIMIT_MINUTES = 245  # and after 240 on your own runner (the S2S_AGENT_RUNNER variable)
 IDLE_HOURS = 1  # a role whose last run found nothing to do waits this long
 COOLDOWN_HOURS = 6  # a ticket whose last run ended blocked or failed waits this long before a retry
 BUILD_STAGES = range(13, 18)
@@ -206,6 +207,11 @@ def stalled(runs: list[dict[str, Any]], role: str, now: dt.datetime) -> set[int]
     return out
 
 
+def run_limit_minutes() -> int:
+    """How long a run may last: longer on the founder's own runner, where minutes cost nothing."""
+    return OWN_RUNNER_LIMIT_MINUTES if os.environ.get("S2S_AGENT_RUNNER", "").strip() else RUN_LIMIT_MINUTES
+
+
 def logged_lately(runs: list[dict[str, Any]], role: str, link: str, now: dt.datetime) -> bool:
     """This run already left a cost entry: one with its session link, or any by its role within the run's time limit
     (an agent sometimes records a wrong session link, and a second entry would count the run twice)."""
@@ -216,7 +222,7 @@ def logged_lately(runs: list[dict[str, Any]], role: str, link: str, now: dt.date
             at = dt.datetime.fromisoformat(str(e.get("at")).replace("Z", "+00:00"))
         except ValueError:
             continue
-        if e.get("role") == role and 0 <= (now - at).total_seconds() < RUN_LIMIT_MINUTES * 60:
+        if e.get("role") == role and 0 <= (now - at).total_seconds() < run_limit_minutes() * 60:
             return True
     return False
 
