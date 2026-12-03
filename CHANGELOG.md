@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.24.3 (2026-12-03)
+
+- **A running agent shows green.** Green used to mean "holds a ticket", so a run with no ticket (the product director planning, research, the product review) stayed grey while it worked. The dashboard now also reads each role's run lock (`refs/heartbeats/<role>`, taken by `heartbeat.py start` and freed by `end`) and shows that agent as working, with "Running now, started 5m ago". On Vercel's live updates this needs read-only **Contents** access on `S2S_GITHUB_TOKEN`; without it, the next rebuild shows it.
+
 ## v2.24.2 (2026-12-03)
 
 - **Fix: agent runs on your own PC failed at "Install Claude Code".** The runners share one home folder, so two agents starting together downloaded Claude Code over each other and every attempt failed its checksum. On a self-hosted runner the agents workflow now installs Claude Code once, under a lock, and every run reuses it.

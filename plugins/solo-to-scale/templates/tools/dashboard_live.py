@@ -5,7 +5,7 @@ The live half of the startup dashboard, as a Vercel function. `build_dashboard.p
 
 GET /api/live answers the dashboard's GitHub half (tickets, activity, approvals, costs, Needs you, money) as
 JSON, read fresh from GitHub with S2S_GITHUB_TOKEN: a fine-grained token for this one repository with read-only
-Issues and Pull requests, which the founder adds as an environment variable on the Vercel project. It only reads
+Issues and Pull requests (and Contents, to see runs going now), which the founder adds as an environment variable on the Vercel project. It only reads
 (tools/_s2s.py gh_http refuses anything but GET). Vercel's cache keeps one answer for a minute, so however many
 tabs are open GitHub is asked at most once a minute. It sits behind the same Vercel Authentication as the page.
 Python 3 standard library only.
