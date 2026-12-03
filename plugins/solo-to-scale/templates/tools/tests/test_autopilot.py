@@ -254,6 +254,15 @@ def test_finish_does_not_count_a_run_twice_when_the_agent_logged_a_wrong_link() 
     assert not autopilot.logged_lately([run("qa", "worked", 120, 30)], "qa", "https://github.com/o/r/actions/runs/9", NOW)
 
 
+def test_on_your_own_runner_a_run_may_last_four_hours(monkeypatch: pytest.MonkeyPatch) -> None:
+    long_run = [run("qa", "worked", 120, 30)]
+    monkeypatch.setenv("S2S_AGENT_RUNNER", "s2s-local")
+    assert autopilot.run_limit_minutes() == 245
+    assert autopilot.logged_lately(long_run, "qa", "https://github.com/o/r/actions/runs/9", NOW)
+    monkeypatch.setenv("S2S_AGENT_RUNNER", "")
+    assert autopilot.run_limit_minutes() == 65
+
+
 def test_a_founder_wake_starts_the_role_now_inside_its_limits(root: Path, fake: Fake,
                                                              monkeypatch: pytest.MonkeyPatch) -> None:
     import control
