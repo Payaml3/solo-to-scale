@@ -3,6 +3,7 @@
 ## v2.24.0 (2026-12-03)
 
 - **The product backlog on the dashboard.** A new **Backlog** tab lists every item in `founder/product.json` ranked by RICE score, with its status, kind, owner, objective and ticket, and the Overview gains a **Product backlog** card with the top five open items and when the backlog was last reviewed.
+- **Fix: agent runs on your own PC stopped at "Install Bun".** The Claude action needs `unzip`, which a fresh Ubuntu in WSL lacks. `setup-wsl.sh` now installs it; on a runner already set up, run `sudo apt-get install -y unzip` once in WSL.
 - **The dashboard names the product director.** It shows as "Product director" (PD) next to the AI coordinator on the team graph and every agent list, instead of a name made from its id at the end of the list.
 
 ## v2.23.0 (2026-12-03)
