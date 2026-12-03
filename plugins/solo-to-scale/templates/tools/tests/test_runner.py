@@ -65,6 +65,8 @@ def test_the_setup_scripts_are_there_and_never_take_a_token_on_the_command_line(
     assert "useradd" in sh and 'id -u)" = 0' in sh, "runners run as their own user, set up by root"
     assert "| wsl -d $Distro -u root" in ps and "--token-stdin" in ps
     assert "tr -d '\\r'" in ps, "a CRLF checkout must still run"
+    # "wsl -- cmd" goes through a shell that eats a Windows path's backslashes: build the /mnt path, use --exec.
+    assert "wslpath" not in ps.split("# 3.")[1] and "--exec bash -c" in ps
     # The variable moves the workflow, so it is set only once a runner is online.
     assert ps.index('$_.status -eq "online"') < ps.index("gh variable set S2S_AGENT_RUNNER")
     assert "-Remove" in ps and "gh variable delete S2S_AGENT_RUNNER" in ps

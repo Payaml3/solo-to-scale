@@ -73,10 +73,12 @@ if (-not $token) {
 }
 
 # 3. The runners, inside WSL (line endings fixed, in case git checked the script out with CRLF)
-$sh = (wsl -d $Distro -u root -- wslpath -a ($PSScriptRoot + "\setup-wsl.sh")).Trim()
+# The /mnt path is built here: "wsl -- <cmd>" goes through a shell, which would eat the backslashes of a Windows path.
+$win = Join-Path $PSScriptRoot "setup-wsl.sh"
+$sh = "/mnt/" + $win.Substring(0, 1).ToLower() + ($win.Substring(2) -replace "\\", "/")
 $opts = "--repo $Repo --count $Count --label $Label --token-stdin"
 if ($NoDocker) { $opts += " --no-docker" }
-$token | wsl -d $Distro -u root -- bash -c "tr -d '\r' < '$sh' > /tmp/s2s-setup.sh && bash /tmp/s2s-setup.sh $opts"
+$token | wsl -d $Distro -u root --exec bash -c "tr -d '\r' < '$sh' > /tmp/s2s-setup.sh && bash /tmp/s2s-setup.sh $opts"
 $token = $null
 if ($LASTEXITCODE -ne 0) { throw "Runner setup inside WSL failed; see the messages above." }
 
