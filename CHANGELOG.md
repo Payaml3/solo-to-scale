@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.24.2 (2026-12-03)
+
+- **Fix: agent runs on your own PC failed at "Install Claude Code".** The runners share one home folder, so two agents starting together downloaded Claude Code over each other and every attempt failed its checksum. On a self-hosted runner the agents workflow now installs Claude Code once, under a lock, and every run reuses it.
+
 ## v2.24.1 (2026-12-03)
 
 - **An agent run that errors before its first turn says why.** The Claude action hides its output, so a run that stopped in under a second (an expired `CLAUDE_CODE_OAUTH_TOKEN`, a usage limit, a model your plan lacks) showed only `is_error: true`. The agents workflow now prints the run's error message, next to the list of refused tools.

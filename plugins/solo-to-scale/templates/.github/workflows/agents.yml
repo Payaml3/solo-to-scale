@@ -95,6 +95,17 @@ jobs:
       - name: install the project's dependencies
         if: hashFiles('uv.lock') != ''
         run: uv sync --all-packages --frozen || uv sync --frozen || echo "dependencies not installed; the run continues"
+      # On your own PC the runners share one home folder, so two runs installing Claude Code at once overwrite each
+      # other's download ("Checksum verification failed"). Install it once, under a lock, and reuse it.
+      - name: Claude Code, installed once on this machine
+        id: cc
+        if: vars.S2S_AGENT_RUNNER != ''
+        run: |
+          bin="$HOME/.local/bin/claude"
+          if ! "$bin" --version >/dev/null 2>&1; then
+            flock "$HOME/.s2s-claude-install.lock" bash -c "\"$bin\" --version >/dev/null 2>&1 || curl -fsSL https://claude.ai/install.sh | bash"
+          fi
+          "$bin" --version && echo "path=$bin" >> "$GITHUB_OUTPUT" || echo "not installed: the action installs it"
       - name: role:${{ matrix.role }} works one ticket
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -103,6 +114,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          path_to_claude_code_executable: ${{ steps.cc.outputs.path }}
           plugin_marketplaces: https://github.com/Payaml3/solo-to-scale.git
           plugins: solo-to-scale@solo-to-scale
           prompt: ${{ matrix.prompt }}
