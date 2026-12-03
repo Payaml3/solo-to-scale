@@ -839,3 +839,15 @@ def test_pipelines_come_with_the_github_half_and_the_live_function_reads_them(ro
     assert d["repo"]["pipeline_problems"] == [] and "pipelines.json" in bd.LIVE_FILES
     (root / "founder/pipelines.json").write_text("{", encoding="utf-8")
     assert bd.build(root, offline=True, now=NOW)["repo"]["pipeline_problems"] == ["founder/pipelines.json is not valid JSON"]
+
+
+def test_the_product_backlog_shows_ranked(root, fake):
+    d = data_of(bd.page(bd.build(root, now=NOW)))
+    assert d["repo"]["product"]["set"] is False and d["repo"]["product"]["items"] == []
+    (root / "founder/product.json").write_text(json.dumps({"reviewed": "2026-11-20", "items": [
+        {"id": "PB-1", "title": "Small", "kind": "fix", "status": "ready", "reach": 1, "impact": 1, "confidence": 1, "effort": 1},
+        {"id": "PB-2", "title": "Big", "kind": "feature", "status": "building", "ticket": 7, "reach": 9, "impact": 2,
+         "confidence": 1, "effort": 1}]}), encoding="utf-8")
+    pb = data_of(bd.page(bd.build(root, now=NOW)))["repo"]["product"]
+    assert pb["set"] and [x["id"] for x in pb["items"]] == ["PB-2", "PB-1"] and pb["items"][0]["score"] == 18
+    assert "backlogTab" in (TOOLS / "dashboard.html").read_text(encoding="utf-8")

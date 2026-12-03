@@ -12,7 +12,7 @@
 # Pass it on standard input (--token-stdin), so it never shows in the process list.
 #
 # What it does, and does again safely if you run it twice:
-#   1. installs git, curl, jq, Python, the gh CLI and (unless --no-docker) Docker, for the agents' own checks;
+#   1. installs git, curl, jq, unzip (the Claude action needs it), Python, the gh CLI and (unless --no-docker) Docker, for the agents' own checks;
 #   2. creates the user s2s-runner (runners refuse to run as root);
 #   3. downloads the latest GitHub runner, checks its SHA-256, and registers --count runners with --label;
 #   4. writes /opt/s2s-runner/start.sh, which keeps every runner running and restarts one that stops.
@@ -42,7 +42,7 @@ command -v apt-get >/dev/null || { echo "this script needs Ubuntu or Debian (apt
 echo "== 1/4 packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq git curl jq ca-certificates tar python3 python3-venv make build-essential util-linux >/dev/null
+apt-get install -y -qq git curl jq unzip ca-certificates tar python3 python3-venv make build-essential util-linux >/dev/null
 if ! command -v gh >/dev/null; then
   install -d -m 755 /etc/apt/keyrings
   curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli-archive-keyring.gpg

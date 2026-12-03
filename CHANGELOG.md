@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.24.0 (2026-12-03)
+
+- **The product backlog on the dashboard.** A new **Backlog** tab lists every item in `founder/product.json` ranked by RICE score, with its status, kind, owner, objective and ticket, and the Overview gains a **Product backlog** card with the top five open items and when the backlog was last reviewed.
+- **Fix: agent runs on your own PC stopped at "Install Bun".** The Claude action needs `unzip`, which a fresh Ubuntu in WSL lacks. `setup-wsl.sh` now installs it; on a runner already set up, run `sudo apt-get install -y unzip` once in WSL.
+- **The dashboard names the product director.** It shows as "Product director" (PD) next to the AI coordinator on the team graph and every agent list, instead of a name made from its id at the end of the list.
+
 ## v2.23.0 (2026-12-03)
 
 - **A product director at the heart of the team.** A new built-in role, `product-director` (strongest tier), owns one ranked product backlog, `founder/product.json`: features, research, discovery and venture prep such as fundraising and partnerships, each scored RICE and tied to an objective. While its heartbeat is on, the autopilot's planning tickets go to it instead of the chief of staff, the six built-in roles report to it, and it escalates to the chief of staff. The autopilot now also plans a weekly product review and the top three ready backlog items that no ticket covers (`pb:<PB-n>`). New `product-cycle` skill and `tools/product.py` (`check`, `show`, `next`, `add`, `move`, `score`, `reviewed`); `tickets.py new --backlog PB-n`. The product manager now runs discovery and accepts shipped work as well as writing specs.

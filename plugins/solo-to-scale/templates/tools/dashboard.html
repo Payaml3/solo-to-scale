@@ -869,6 +869,7 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
     // Display names: every role is an AI agent, and the core one coordinates the others. The role ids
     // (chief-of-staff, research, ...) stay as they are: tickets, labels and heartbeats use them.
     "chief-of-staff": ["AI coordinator", "AI core", "Runs the operating system: briefs, memory, weekly review, views; hands work to the other agents", "AI"],
+    "product-director": ["Product director", "00", "Owns the ranked product backlog, plans the team's work from it, proposes new roles", "PD"],
     research: ["Research agent", "01", "Evidence and business work outside software", "Re"],
     product: ["Product agent", "02", "Requirements, stories, screen specs; prepares decisions", "Pr"],
     architect: ["Architecture agent", "03", "Stack, architecture, threat model", "Ar"],
@@ -876,7 +877,7 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
     qa: ["QA agent", "05", "Evaluation, release check, accessibility review", "QA"],
     growth: ["Growth agent", "06", "Brand, website, docs, content, launch", "Gr"]
   };
-  var ROLE_ORDER = ["chief-of-staff", "research", "product", "architect", "engineer", "qa", "growth"];
+  var ROLE_ORDER = ["chief-of-staff", "product-director", "research", "product", "architect", "engineer", "qa", "growth"];
   function roleName(role) {
     var r = String(role || "").replace(/^role:/, "");
     return ROLE_INFO[r] ? ROLE_INFO[r][0] : r.split(/[-_]/).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(" ");
@@ -1313,9 +1314,44 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
       el("p", { cls: "note", text: "Advice from Claude in the board's advisor roles, not from real people, and not legal or financial advice." + (GUIDE.source ? " Source: " + GUIDE.source + "." : "") })];
   }
 
+  // --- the product backlog (founder/product.json): what the team builds, researches or prepares next -----------
+  var PB = R.product || {};
+  var PB_STATE = { building: "current", ready: "todo", discovery: "todo", idea: "todo", shipped: "done", dropped: "todo" };
+  function pbOpen() { return (PB.items || []).filter(function (x) { return ["idea", "discovery", "ready", "building"].indexOf(x.status) >= 0; }); }
+  function pbItem(x) {
+    return el("li", null, el("b", { text: x.id + " " }), x.title, " ", pill(x.status, PB_STATE[x.status] || "todo"),
+      el("span", { cls: "muted", text: " · " + (x.kind || "?") + " · score " + x.score + (x.owner ? " · " + roleName(x.owner) : "") }),
+      x.ticket ? [" · ", link("#" + x.ticket, "https://github.com/" + G.repo + "/issues/" + x.ticket)] : null);
+  }
+  function pbEmptyText() {
+    return PB.set ? "Empty so far. The Product director fills and ranks it in its product review (product-cycle skill)."
+      : "No founder/product.json yet. Upgrade solo-to-scale to v2.23 or later; the Product director keeps it.";
+  }
+  function backlogCard() {
+    var open = pbOpen(), building = open.filter(function (x) { return x.status === "building"; }).length;
+    return panel("Product backlog", (PB.reviewed ? "Reviewed " + PB.reviewed : "Not reviewed yet") + (PB.review_due ? " · review due: " + PB.review_due : "") +
+      " · " + open.length + " open, " + building + " building. Ranked by RICE score; the Product director plans the team's work from the top.",
+      open.length ? el("ol", { style: "margin:6px 0 0;padding-left:20px" }, open.slice(0, 5).map(pbItem)) : el("p", { cls: "empty", text: pbEmptyText() }),
+      el("p", { cls: "note", style: "margin:6px 0 0" }, el("a", { href: "#backlog", text: "The whole backlog" })));
+  }
+  function backlogTab() {
+    var rows = PB.items || [];
+    return [panel("Product backlog", "Everything the venture could build, research or prepare next, ranked by RICE (reach x impact x confidence / effort in weeks). The Product director owns it (founder/product.json, changed with tools/product.py); a ticket delivering an item carries the label pb:<id>." +
+      (PB.reviewed ? " Last reviewed " + PB.reviewed + "." : " Not reviewed yet.") + (PB.review_due ? " Review due: " + PB.review_due + "." : ""),
+      table([
+        { h: "Item", f: function (r) { return el("span", null, el("b", { text: r.id + " " }), r.title); } },
+        { h: "", f: function (r) { return pill(r.status, PB_STATE[r.status] || "todo"); } },
+        { h: "Kind", f: function (r) { return r.kind || ""; } },
+        { h: "Score", f: function (r) { return String(r.score); } },
+        { h: "Owner", f: function (r) { return r.owner ? roleName(r.owner) : "–"; } },
+        { h: "Objective", f: function (r) { return r.objective || "–"; } },
+        { h: "Ticket", f: function (r) { return r.ticket ? link("#" + r.ticket, "https://github.com/" + G.repo + "/issues/" + r.ticket) : "–"; } },
+        { h: "Why", f: function (r) { return r.problem || ""; } }], rows, pbEmptyText()))];
+  }
+
   // --- tabs ---------------------------------------------------------------------------------------------
   var TABS = [
-    ["overview", "Overview", overview], ["needs", "Needs you", needsTab], ["goals", "Goals", goalsTab], ["pipelines", "Pipelines", pipelinesTab], ["board", "Board guidance", boardTab], ["documents", "Documents", documentsTab], ["trace", "Progress trace", traceTab],
+    ["overview", "Overview", overview], ["needs", "Needs you", needsTab], ["goals", "Goals", goalsTab], ["backlog", "Backlog", backlogTab], ["pipelines", "Pipelines", pipelinesTab], ["board", "Board guidance", boardTab], ["documents", "Documents", documentsTab], ["trace", "Progress trace", traceTab],
     ["roadmap", "Roadmap", roadmapTab], ["scope", "Scope and journey", scopeTab], ["team", "Team and board", teamTab],
     ["activity", "Agent activity", activityTab], ["decisions", "Decisions", decisionsTab],
     ["approvals", "Approvals inbox", approvalsTab], ["costs", "Costs", costsTab]
@@ -1691,6 +1727,7 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
       el("p", { cls: "note", style: "margin:4px 0 0" }, el("a", { href: "#team", text: "Every agent's card in Team and board" }), " · ", el("a", { href: "#activity", text: "what they did, in Agent activity" }))) : null;
     return [G.ok ? null : ghMissing(), setupPanel(), goalLine(), tiles,
       focusPanel(),
+      backlogCard(),
       boardCard(),
       systemPanel(crewAll),
       teamPanel,
