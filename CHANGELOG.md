@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.24.1 (2026-12-03)
+
+- **An agent run that errors before its first turn says why.** The Claude action hides its output, so a run that stopped in under a second (an expired `CLAUDE_CODE_OAUTH_TOKEN`, a usage limit, a model your plan lacks) showed only `is_error: true`. The agents workflow now prints the run's error message, next to the list of refused tools.
+
 ## v2.24.0 (2026-12-03)
 
 - **The product backlog on the dashboard.** A new **Backlog** tab lists every item in `founder/product.json` ranked by RICE score, with its status, kind, owner, objective and ticket, and the Overview gains a **Product backlog** card with the top five open items and when the backlog was last reviewed.
