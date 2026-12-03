@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -851,3 +852,23 @@ def test_the_product_backlog_shows_ranked(root, fake):
     pb = data_of(bd.page(bd.build(root, now=NOW)))["repo"]["product"]
     assert pb["set"] and [x["id"] for x in pb["items"]] == ["PB-2", "PB-1"] and pb["items"][0]["score"] == 18
     assert "backlogTab" in (TOOLS / "dashboard.html").read_text(encoding="utf-8")
+
+
+def test_a_running_agent_shows_as_working_even_without_a_ticket(monkeypatch):
+    now = dt.datetime(2026, 12, 3, 19, 30, tzinfo=dt.timezone.utc)
+
+    class Hub:
+        def api(self, path, *a, **k):
+            assert path == "git/matching-refs/heartbeats/"
+            return [{"ref": "refs/heartbeats/product-director"}, {"ref": "refs/heartbeats/engineer"},
+                    {"ref": "refs/heartbeats/not-a-role"}]
+    started = {"product-director": now.timestamp() - 300, "engineer": now.timestamp() - 7 * 3600}
+    monkeypatch.setattr(heartbeat, "run_holder", lambda hub, role: ("m", started[role]))
+    assert bd.running_now(Hub(), now) == {"product-director": "2026-12-03T19:25:00Z"}, "a stale lock is not a run"
+
+    class NoAccess:
+        def api(self, *a, **k):
+            raise subprocess.CalledProcessError(1, ["gh"], "", "HTTP 403")
+    assert bd.running_now(NoAccess(), now) == {}
+    page = (TOOLS / "dashboard.html").read_text(encoding="utf-8")
+    assert "claimed.length || running" in page and "function runningNow" in page

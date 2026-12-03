@@ -563,6 +563,25 @@ def needs_you(data: dict[str, Any], now: dt.datetime, stale_hours: float = STALE
             "overdue": sum(x["level"] != "new" for x in items)}
 
 
+def running_now(hub: tickets.Hub, now: dt.datetime) -> dict[str, str]:
+    """Roles with a run going now, and when it started: the run lock `heartbeat.py start` takes and `end` frees
+    (refs/heartbeats/<role>). A planning or research run holds no ticket, so this is how the page sees it working.
+    Reading refs needs Contents read access; without it (a narrower live token) nobody shows as running."""
+    out: dict[str, str] = {}
+    try:
+        refs = hub.api(f"git/matching-refs/{heartbeat.RUN_REF[5:]}") or []
+        for ref in refs:
+            role = str(ref.get("ref", ""))[len(heartbeat.RUN_REF):]
+            if role not in tickets.ROLES:
+                continue
+            held = heartbeat.run_holder(hub, role)
+            if held and 0 <= now.timestamp() - held[1] < heartbeat.STALE_HOURS * 3600:
+                out[role] = dt.datetime.fromtimestamp(held[1], dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+    return out
+
+
 def github_data(root: Path, cfg_dash: dict[str, Any], month: str, now: dt.datetime | None = None) -> dict[str, Any]:
     repo = approval.repo_name(root)
     if not repo:
@@ -596,11 +615,12 @@ def github_data(root: Path, cfg_dash: dict[str, Any], month: str, now: dt.dateti
             ctl = {"all": None, "roles": {}, "url": "", "unknown": True}
         at = now or dt.datetime.now(dt.timezone.utc)  # a /wake the next run hasn't spent yet shows on its agent
         ctl["woken"] = {r: w for r in tickets.ROLES if (w := control.woken(ctl, r, c["entries"], at))}
+        running = running_now(hub, at)
         try:  # one more read: the founder's pipelines (co-founder, partners, investors), never fatal
             pipes = pipelines.board(hub, root, at.date())
         except (subprocess.CalledProcessError, FileNotFoundError, ValueError, KeyError, TypeError):
             pipes = []
-        return {"ok": True, "control": ctl, "repo": repo, "activity": activity[-limit:], "tickets": open_tickets,
+        return {"ok": True, "control": ctl, "running": running, "repo": repo, "activity": activity[-limit:], "tickets": open_tickets,
                 "pipelines": pipes,
                 "approvals": approvals(hub, root), "costs": c, "merged": merged,
                 "trends": trends(recent_runs + c["entries"], activity, merged, now),

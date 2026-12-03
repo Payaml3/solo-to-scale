@@ -949,9 +949,10 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
       var stories = (team.tasks || []).filter(function (t) { return t.kind === "story" && t.role === k; });
       var why = pausedWhy(k);
       var ready = mine.filter(function (t) { return !t.claimed && !t.blocked; });
-      var state = why ? "paused" : blocked.length ? "blocked" : claimed.length ? "working" :
+      var running = (G.ok && G.running || {})[k] || "";
+      var state = why ? "paused" : blocked.length ? "blocked" : claimed.length || running ? "working" :
         !b.enabled ? "off" : (CTL.woken || {})[k] && AUTO.enabled ? "woken" : ready.length && AUTO.enabled ? (AUTO.capped ? "capped" : "queued") : "idle";
-      return { role: k, paused: why, b: b, mine: mine, claimed: claimed, blocked: blocked, last: last, c: spend[k] || {}, state: state,
+      return { role: k, paused: why, b: b, mine: mine, claimed: claimed, blocked: blocked, last: last, c: spend[k] || {}, state: state, running: running,
         stories: stories, storiesDone: stories.filter(function (t) { return t.status === "done"; }).length };
     });
   }
@@ -959,6 +960,8 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
     queued: "queued for the next run", capped: "waiting: run cap", woken: "starting: you woke it" };
   function statePill(state) { return pill(STATE_WORDS[state], state === "working" ? "done" : state === "blocked" || state === "paused" ? "blocked" : "todo"); }
   var CTL = (G.ok && G.control) || {};
+  // A run going now with no ticket claimed (planning, research, the product review) still counts as working.
+  function runningNow(role) { var at = (G.ok && G.running || {})[role]; return at ? "Running now, started " + ago(at) + ": planning or research, no ticket yet" : ""; }
   function pausedWhy(role) { return role === "board" ? null : ((CTL.roles || {})[role] || CTL.all || null); }
   // Wake, pause and resume: open the agent-controls issue and copy the command, as Approve does. You send it, so
   // the page holds no token and only your own comment counts. A wake starts a check at once (agents workflow).
@@ -1004,7 +1007,7 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
     var mid = el("div", { cls: "snode key" }, el("div", { cls: "sh", text: "Agent" }),
       src("solo-to-scale:" + role), el("b", { text: roleName(role) }), info ? el("div", { cls: "note", style: "margin:0", text: info[2] }) : null,
       src("reports to"), el("div", { text: reportsTo(role) }),
-      src("working on · GitHub"), el("div", null, !G.ok ? "?" : t ? [link("#" + t.number + " " + t.title, t.url), t.blocked ? [" ", pill("blocked", "blocked")] : null] : el("span", { cls: "empty", text: "no claimed ticket" })));
+      src("working on · GitHub"), el("div", null, !G.ok ? "?" : t ? [link("#" + t.number + " " + t.title, t.url), t.blocked ? [" ", pill("blocked", "blocked")] : null] : runningNow(role) ? el("span", { text: runningNow(role) }) : el("span", { cls: "empty", text: "no claimed ticket" })));
     var out = el("div", { cls: "snode" }, el("div", { cls: "sh", text: "Output and grade" }),
       src("rubric · founder/heartbeats.json, or the default"),
       rub.length ? el("ol", { cls: "rubric" }, rub.map(function (c, i) { return el("li", null, el("span", { cls: "chip", text: String(i + 1) }), el("span", { text: c })); })) : el("p", { cls: "empty", text: "No rubric." }),
@@ -1640,6 +1643,7 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
     crew.forEach(function (a) {
       a.blocked.forEach(function (t) { rows.push(el("li", null, avatar(a.role, null, true), el("b", { text: roleName(a.role) }), " ", pill("blocked", "blocked"), el("div", { cls: "why" }, link("#" + t.number + " " + t.title, t.url)))); });
       a.claimed.forEach(function (t) { rows.push(el("li", null, avatar(a.role, null, true), el("b", { text: roleName(a.role) }), " ", pill("working", "done"), el("div", { cls: "why" }, link("#" + t.number + " " + t.title, t.url)))); });
+      if (!a.claimed.length && !a.blocked.length && a.running) rows.push(el("li", null, avatar(a.role, null, true), el("b", { text: roleName(a.role) }), " ", pill("working", "done"), el("div", { cls: "why", text: runningNow(a.role) })));
     });
     var hand = activity.filter(function (r) { var g = age(r.at); return r.to && g !== null && g <= 2; }).slice(0, 3).map(function (r) {
       return el("li", null, el("span", { cls: "who", text: roleName(String(r.role).replace(/^role:/, "")) + " → " + roleName(String(r.to).replace(/^role:/, "")) }), " " + r.action + " #" + r.ticket, el("span", { cls: "note", text: "  " + ago(r.at) }));
