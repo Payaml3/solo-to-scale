@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.23.1 (2026-12-03)
+
+- **The dashboard names the product director.** It shows as "Product director" (PD) next to the AI coordinator on the team graph and every agent list, instead of a name made from its id at the end of the list.
+
 ## v2.23.0 (2026-12-03)
 
 - **A product director at the heart of the team.** A new built-in role, `product-director` (strongest tier), owns one ranked product backlog, `founder/product.json`: features, research, discovery and venture prep such as fundraising and partnerships, each scored RICE and tied to an objective. While its heartbeat is on, the autopilot's planning tickets go to it instead of the chief of staff, the six built-in roles report to it, and it escalates to the chief of staff. The autopilot now also plans a weekly product review and the top three ready backlog items that no ticket covers (`pb:<PB-n>`). New `product-cycle` skill and `tools/product.py` (`check`, `show`, `next`, `add`, `move`, `score`, `reviewed`); `tickets.py new --backlog PB-n`. The product manager now runs discovery and accepts shipped work as well as writing specs.

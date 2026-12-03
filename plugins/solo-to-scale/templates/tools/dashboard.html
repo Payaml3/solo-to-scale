@@ -869,6 +869,7 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
     // Display names: every role is an AI agent, and the core one coordinates the others. The role ids
     // (chief-of-staff, research, ...) stay as they are: tickets, labels and heartbeats use them.
     "chief-of-staff": ["AI coordinator", "AI core", "Runs the operating system: briefs, memory, weekly review, views; hands work to the other agents", "AI"],
+    "product-director": ["Product director", "00", "Owns the ranked product backlog, plans the team's work from it, proposes new roles", "PD"],
     research: ["Research agent", "01", "Evidence and business work outside software", "Re"],
     product: ["Product agent", "02", "Requirements, stories, screen specs; prepares decisions", "Pr"],
     architect: ["Architecture agent", "03", "Stack, architecture, threat model", "Ar"],
@@ -876,7 +877,7 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
     qa: ["QA agent", "05", "Evaluation, release check, accessibility review", "QA"],
     growth: ["Growth agent", "06", "Brand, website, docs, content, launch", "Gr"]
   };
-  var ROLE_ORDER = ["chief-of-staff", "research", "product", "architect", "engineer", "qa", "growth"];
+  var ROLE_ORDER = ["chief-of-staff", "product-director", "research", "product", "architect", "engineer", "qa", "growth"];
   function roleName(role) {
     var r = String(role || "").replace(/^role:/, "");
     return ROLE_INFO[r] ? ROLE_INFO[r][0] : r.split(/[-_]/).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(" ");
