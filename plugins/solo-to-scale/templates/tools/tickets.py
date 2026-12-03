@@ -61,7 +61,7 @@ CLAIM_REF = "refs/claims/"
 ROLES = ("chief-of-staff", *s.ROLES)
 # Chain of command (roles/*.yaml `reports_to`): blockers go to the manager first; only the chief of staff
 # escalates to the founder.
-REPORTS_TO = s.reports_to(s.ROOT)
+REPORTS_TO = s.reports_to(s.ROOT)  # for scripts; tools pass their own root to s.reports_to
 BACKLOG = "pb:"  # label prefix: the product backlog item a ticket delivers (founder/product.json)
 MARK = re.compile(r"<!-- s2s:activity (\{.*?\}) -->")
 REF_LINE = re.compile(r"^\*\*(Parent|Blocked by):\*\*(.*)$", re.MULTILINE)
