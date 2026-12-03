@@ -61,7 +61,8 @@ CLAIM_REF = "refs/claims/"
 ROLES = ("chief-of-staff", *s.ROLES)
 # Chain of command (roles/*.yaml `reports_to`): blockers go to the manager first; only the chief of staff
 # escalates to the founder.
-REPORTS_TO = {**{r: "chief-of-staff" for r in s.ROLES}, "chief-of-staff": "founder"}
+REPORTS_TO = s.reports_to(s.ROOT)
+BACKLOG = "pb:"  # label prefix: the product backlog item a ticket delivers (founder/product.json)
 MARK = re.compile(r"<!-- s2s:activity (\{.*?\}) -->")
 REF_LINE = re.compile(r"^\*\*(Parent|Blocked by):\*\*(.*)$", re.MULTILINE)
 
@@ -301,6 +302,11 @@ def cmd_new(a: argparse.Namespace, hub: Hub) -> int:
     stage = stage_label(a, hub)
     labels = [TICKET, f"role:{a.role}"] + ([stage] if stage else []) + ([BLOCKED] if blockers else []) + ([goals.label(objective)] if objective else []) \
         + ([goals.initiative_label(initiative)] if initiative else []) + ([NEEDS_REVIEW + reviewer] if reviewer else [])
+    item = str(getattr(a, "backlog", "") or "").strip()
+    if item:
+        if not re.fullmatch(r"PB-\d{1,4}", item):
+            raise SystemExit(f"--backlog is a product backlog id like PB-3, not {item!r}")
+        labels.append(BACKLOG + item)
     if a.dry_run:
         print(f"{a.title}\nlabels: {', '.join(labels)}\n\n{body}")
         return OK
@@ -374,7 +380,7 @@ def cmd_review(a: argparse.Namespace, hub: Hub) -> int:
 
 def cmd_escalate(a: argparse.Namespace, hub: Hub) -> int:
     need_role(a.by)
-    boss = REPORTS_TO.get(a.by, "chief-of-staff")
+    boss = s.reports_to(hub_root(hub)).get(a.by, "chief-of-staff")
     hub.label(a.n, ESCALATED + boss)
     who = "the founder" if boss == "founder" else f"role:{boss}"
     hub.comment(a.n, f"**Escalated by role:{a.by} to {who}**\n\n{quote(a.why)}")
@@ -626,6 +632,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--parent", type=int)
     p.add_argument("--objective", default="", help="the founder/goals.json objective it serves, e.g. O1")
     p.add_argument("--initiative", default="", help="the founder/goals.json initiative it serves, e.g. I1")
+    p.add_argument("--backlog", default="", help="the founder/product.json backlog item it delivers, e.g. PB-3: label pb:PB-3")
     p.add_argument("--stage", type=int, help="the playbook stage whose gate it works toward: label stage:<n>")
     p.add_argument("--blocked-by", type=int, nargs="*")
     p.add_argument("--by", default="")

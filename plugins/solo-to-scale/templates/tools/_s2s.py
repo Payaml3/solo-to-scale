@@ -18,7 +18,46 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 ROW_ID = re.compile(r"^([A-Z]{1,3})-(\d+)$")
 STATUSES = ("Approved", "Proposed", "Assumption", "Open")
-ROLES = ("architect", "qa", "growth", "engineer", "product", "research")
+BASE_ROLES = ("product-director", "architect", "qa", "growth", "engineer", "product", "research")
+ROLES_FILE = "founder/roles.json"
+ROLE_ID = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+){0,3}$")
+RESERVED_ROLES = (*BASE_ROLES, "chief-of-staff", "board", "founder", "company", "all")
+
+
+def custom_roles(root: Path) -> dict[str, dict[str, Any]]:
+    """Roles the founder approved for this venture (founder/roles.json, written by `tools/roles.py setup`).
+    Only `status: active` entries with a valid, unreserved id count; anything unreadable counts as none."""
+    try:
+        data = json.loads(read(root / ROLES_FILE) or "{}")
+    except ValueError:
+        return {}
+    roles = data.get("roles") if isinstance(data, dict) else None
+    if not isinstance(roles, dict):
+        return {}
+    return {k: v for k, v in roles.items() if isinstance(v, dict) and v.get("status") == "active"
+            and ROLE_ID.match(str(k)) and k not in RESERVED_ROLES}
+
+
+def reports_to(root: Path) -> dict[str, str]:
+    """Who each role escalates to. The product director leads the team when its heartbeat is on (else the chief of
+    staff does); the chief of staff speaks for the founder."""
+    try:
+        hb = json.loads(read(root / "founder" / "heartbeats.json") or "{}")
+    except ValueError:
+        hb = {}
+    pd_on = ((hb.get("roles") or {}).get("product-director") or {}).get("enabled") is True if isinstance(hb, dict) else False
+    lead = "product-director" if pd_on else "chief-of-staff"
+    out = {r: lead for r in BASE_ROLES}
+    out["product-director"] = "chief-of-staff"
+    for k, v in custom_roles(root).items():
+        boss = str(v.get("reports_to") or lead)
+        boss = lead if boss == "product-director" else boss
+        out[k] = boss if boss in (*BASE_ROLES, "chief-of-staff", *custom_roles(root)) and boss != k else lead
+    out["chief-of-staff"] = "founder"
+    return out
+
+
+# ROLES, the base roles plus the venture's approved ones, is set at the end of this file, once read() exists.
 FUNCTION_OF_ROLE = {"architect": "03 Architecture", "qa": "05 QA", "growth": "06 GTM", "engineer": "04 Engineering"}
 DEFAULT_CFG: dict[str, Any] = {
     "claude_md_max_lines": 200, "pr_warn_lines": 400, "status_stale_days": 14,
@@ -244,3 +283,6 @@ def write_or_check(path: Path, data: Any, check: bool) -> int:
     path.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {rel}")
     return 0
+
+
+ROLES = (*BASE_ROLES, *custom_roles(ROOT))

@@ -1,6 +1,6 @@
 {
   "name": "solo-to-scale",
-  "version": "2.22.1",
+  "version": "2.23.0",
   "description": "The startup operating system for solo founders and their AI team",
   "author": {
     "name": "Payam"
@@ -22,6 +22,7 @@
     "./agents/claude/growth-advisor.md",
     "./agents/claude/growth.md",
     "./agents/claude/owner-advisor.md",
+    "./agents/claude/product-director.md",
     "./agents/claude/product.md",
     "./agents/claude/qa.md",
     "./agents/claude/research.md",

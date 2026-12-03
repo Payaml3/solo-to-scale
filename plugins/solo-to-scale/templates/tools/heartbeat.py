@@ -57,6 +57,10 @@ DEFAULT_RUBRIC = {
     "chief-of-staff": ["Every brief, view or register it touched matches its source",
                        "Work it handed out is one ticket per role, each with Goal and Done when",
                        "Nothing gated went ahead without the founder's approval"],
+    "product-director": ["The product backlog is ranked, and each item names its objective and its evidence",
+                         "Every ticket it handed out has one role, a Goal and a Done when, linked to a backlog item",
+                         "A capability no role covers became a role proposal, not a stretched ticket",
+                         "Nothing gated went ahead without the founder's approval"],
     "research": ["Every claim has a source link or an explicit 'unverified' tag",
                  "The finding answers the ticket's question in its first line",
                  "Assumptions are marked Assumption, never Approved"],
@@ -79,6 +83,11 @@ DEFAULT_RUBRIC = {
     "board": ["The memo answers the brief's question from the advisor's lens",
               "It fits in 8 lines"],
 }
+# A role the venture hired (founder/roles.json) without its own rubric is graded on these.
+CUSTOM_RUBRIC = ["The output answers the ticket's Done when, in its first lines",
+                 "Every claim has a source link or an explicit 'unverified' tag",
+                 "Anything that leaves the repo, spends money or commits the company is a draft behind the gate",
+                 "It stayed inside what its role owns (founder/roles.json)"]
 EVAL_CASE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 CHECKS = re.compile(r"^(\d{1,2})/(\d{1,2})$")
 
@@ -103,7 +112,7 @@ def rubric(pol: dict[str, Any], role: str) -> list[str]:
     own = ((pol.get("roles") or {}).get(role) or {}).get("rubric")
     if isinstance(own, list) and own and all(isinstance(x, str) and x.strip() for x in own):
         return [" ".join(x.split())[:160] for x in own[:6]]
-    return list(DEFAULT_RUBRIC.get(role, []))
+    return list(DEFAULT_RUBRIC.get(role, CUSTOM_RUBRIC))
 
 
 def checks_of(text: Any) -> list[int] | None:
@@ -355,7 +364,9 @@ def drop_run(hub: tickets.Hub, role: str) -> None:
 # --- commands -----------------------------------------------------------------------------------------
 
 def task_prompt(role: str) -> str:
-    return (f"You are the {role} role. Run the solo-to-scale `heartbeat` skill for role {role}: "
+    own = (f" Your role was hired for this venture: read its entry `{role}` in {s.ROLES_FILE} first (mission, "
+           "what it owns, its never list) and act only inside it." if role not in s.BASE_ROLES and role != "chief-of-staff" else "")
+    return (f"You are the {role} role.{own} Run the solo-to-scale `heartbeat` skill for role {role}: "
             f"`python tools/heartbeat.py start {role}`, work only the ticket it gives you, then end the run.")
 
 

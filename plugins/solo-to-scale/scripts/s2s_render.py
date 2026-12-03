@@ -31,11 +31,11 @@ SECTIONED = ["AGENTS.md", "CLAUDE.md"]
 FOUNDER_OWNED = [
     "HANDOFF.md", "Makefile", "founder/project.json", "founder/status.md", "founder/decisions.md",
     "founder/business-context.md", "founder/brand.md", "founder/playbook.md", "founder/team.md",
-    "founder/artifacts.md", "founder/slices.json", "founder/gates.json", "founder/heartbeats.json", "founder/dashboard.json", "founder/portfolio.json", "founder/goals.json", "founder/finance.json", "founder/pipelines.json", "founder/next.md", "founder/sources/README.md", "founder/board/README.md", "founder/board/guidance.json",
+    "founder/artifacts.md", "founder/slices.json", "founder/gates.json", "founder/heartbeats.json", "founder/dashboard.json", "founder/portfolio.json", "founder/goals.json", "founder/finance.json", "founder/pipelines.json", "founder/product.json", "founder/next.md", "founder/sources/README.md", "founder/board/README.md", "founder/board/guidance.json",
     ".claude/governance.json", ".claude/settings.json", ".codex/config.toml",
 ]
 NOT_RENDERED = ["views/*", "agents-optional/*"]
-ROLES = ["chief-of-staff", "research", "product", "architect", "engineer", "qa", "growth", "board"]
+ROLES = ["chief-of-staff", "product-director", "research", "product", "architect", "engineer", "qa", "growth", "board"]
 
 
 def owner(rel: str) -> str:

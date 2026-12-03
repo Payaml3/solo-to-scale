@@ -5,8 +5,8 @@
   "gates": {
     "hire": {
       "mode": "ask",
-      "what": "Add, remove or change a role or agent, or what it may do",
-      "paths": ["founder/team.md", ".claude/agents/*", ".codex/agents/*"]
+      "what": "Add, remove or change a role or agent, or what it may do (an agent proposes one with tools/roles.py; on /approve it is set up and starts)",
+      "paths": ["founder/team.md", "founder/roles.json", ".claude/agents/*", ".codex/agents/*"]
     },
     "budget": {
       "mode": "ask",
