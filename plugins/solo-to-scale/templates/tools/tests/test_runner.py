@@ -3,6 +3,7 @@
 Your own runner: with S2S_AGENT_RUNNER set, every job of the agents workflow runs there (no Actions minutes), the
 poll covers the whole day, and a run gets four hours and 200 turns. tools/runner/ sets the runner up.
 """
+
 from __future__ import annotations
 
 import shutil
@@ -17,8 +18,12 @@ AGENTS = ROOT / ".github" / "workflows" / "agents.yml"
 
 
 def jobs(text: str) -> dict[str, str]:
-    body = text[text.index("\njobs:\n"):]
-    names = [ln[2:-1] for ln in body.splitlines() if ln.startswith("  ") and not ln.startswith("   ") and ln.endswith(":")]
+    body = text[text.index("\njobs:\n") :]
+    names = [
+        ln[2:-1]
+        for ln in body.splitlines()
+        if ln.startswith("  ") and not ln.startswith("   ") and ln.endswith(":")
+    ]
     out = {}
     for i, name in enumerate(names):
         start = body.index(f"\n  {name}:\n")
@@ -36,15 +41,19 @@ def test_every_agents_job_runs_on_your_own_runner_when_the_variable_is_set():
         assert "runs-on: ${{ vars.S2S_AGENT_RUNNER || 'ubuntu-latest' }}" in body, name
     assert "timeout-minutes: ${{ vars.S2S_AGENT_RUNNER && 240 || 60 }}" in found["run"]
     assert "--max-turns ${{ vars.S2S_AGENT_RUNNER && 200 || 80 }}" in found["run"]
-    assert "S2S_AGENT_RUNNER: ${{ vars.S2S_AGENT_RUNNER }}" in found["run"], "finish must know the longer limit"
+    assert "S2S_AGENT_RUNNER: ${{ vars.S2S_AGENT_RUNNER }}" in found["run"], (
+        "finish must know the longer limit"
+    )
 
 
 @pytest.mark.skipif(not AGENTS.exists(), reason="no agents workflow in this repo")
 def test_the_overnight_poll_runs_only_on_your_own_runner():
     text = AGENTS.read_text(encoding="utf-8")
     assert '- cron: "11,41 8-19 * * *"' in text and '- cron: "11,41 0-7,20-23 * * *"' in text
-    assert ("(github.event_name == 'schedule' && (github.event.schedule == '11,41 8-19 * * *' || "
-            "vars.S2S_AGENT_RUNNER != ''))") in text
+    assert (
+        "(github.event_name == 'schedule' && (github.event.schedule == '11,41 8-19 * * *' || "
+        "vars.S2S_AGENT_RUNNER != ''))"
+    ) in text
 
 
 def test_the_setup_scripts_are_there_and_never_take_a_token_on_the_command_line():
@@ -63,6 +72,8 @@ def test_the_setup_scripts_are_there_and_never_take_a_token_on_the_command_line(
 @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 def test_the_linux_script_parses_and_refuses_bad_input():
     script = str(RUNNER / "setup-wsl.sh")
-    assert subprocess.run(["bash", "-n", script]).returncode == 0
-    bad = subprocess.run(["bash", script, "--repo", "not a repo"], capture_output=True, text=True)
+    assert subprocess.run(["bash", "-n", script], check=False).returncode == 0
+    bad = subprocess.run(
+        ["bash", script, "--repo", "not a repo"], capture_output=True, text=True, check=False
+    )
     assert bad.returncode == 2
