@@ -1,7 +1,8 @@
 # Changelog
 
-## v2.23.1 (2026-12-03)
+## v2.24.0 (2026-12-03)
 
+- **The product backlog on the dashboard.** A new **Backlog** tab lists every item in `founder/product.json` ranked by RICE score, with its status, kind, owner, objective and ticket, and the Overview gains a **Product backlog** card with the top five open items and when the backlog was last reviewed.
 - **The dashboard names the product director.** It shows as "Product director" (PD) next to the AI coordinator on the team graph and every agent list, instead of a name made from its id at the end of the list.
 
 ## v2.23.0 (2026-12-03)

@@ -57,6 +57,7 @@ import doctor  # noqa: E402
 import finance  # noqa: E402
 import goals  # noqa: E402
 import guidance  # noqa: E402
+import product  # noqa: E402
 import heartbeat  # noqa: E402
 import pipelines  # noqa: E402
 import tickets  # noqa: E402
@@ -173,6 +174,7 @@ def repo_data(root: Path, cfg_dash: dict[str, Any]) -> dict[str, Any]:
     return {
         "goals": tree,
         "guidance": guidance.load(root, kr_values(tree)),
+        "product": product_view(root),
         "pipeline_problems": pipelines.problems(pipelines.load(root)),
         "documents": grouped_documents(root, cfg_dash.get("documents") or DEFAULT_DOCS),
         "roadmap": build_roadmap.build(root),
@@ -205,6 +207,18 @@ def kr_values(tree: dict[str, Any]) -> dict[str, Any]:
 
 PROFILE_SECTIONS = {"skills": "Skills", "model": "Model", "tools": "Tools", "never": "Never", "owns": "Owns",
                     "approval": "Needs the founder's approval for"}
+
+
+def product_view(root: Path) -> dict[str, Any]:
+    """The ranked product backlog (founder/product.json) for the Backlog tab: every item with its RICE score."""
+    data = product.load(root)
+    if "_error" in data:
+        return {"set": False, "error": data["_error"]}
+    keys = ("id", "title", "kind", "status", "owner", "objective", "ticket", "problem", "evidence", "note")
+    items = [{**{k: clip(str(x.get(k)), 300) if x.get(k) not in (None, "") else None for k in keys},
+              "score": product.score(x)} for x in product.ranked(data, product.STATUSES)][:200]
+    return {"set": (root / product.FILE).exists(), "reviewed": data.get("reviewed"),
+            "review_due": product.review_due(data, dt.datetime.now(dt.timezone.utc).date()), "items": items}
 
 
 def role_profile(root: Path, role: str, pol: dict[str, Any]) -> dict[str, Any]:
