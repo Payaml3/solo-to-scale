@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.22.1 (2026-12-03)
+
+- **Fix: the Windows runner setup stopped at "wslpath".** `wsl -- <command>` runs the command through a shell, which removed the backslashes from the script's Windows path. `setup-windows.ps1` now builds the `/mnt/...` path itself and starts the Linux half with `wsl --exec`.
+
 ## v2.22.0 (2026-12-03)
 
 - **Run the AI team on your own PC.** With the repository variable `S2S_AGENT_RUNNER` set, every job of the `agents` workflow now runs on your self-hosted runner, the work check and the follow-on check as well as the agent runs, so agent work uses no Actions minutes at all. The agents still sign in with your Claude plan. On your runner the check also runs overnight (a second schedule that skips on GitHub's runners), and a run gets four hours and 200 turns instead of one hour and 80, so it can finish its ticket; `autopilot.py finish` knows the longer limit.
