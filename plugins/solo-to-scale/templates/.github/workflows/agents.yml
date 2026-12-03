@@ -112,8 +112,10 @@ jobs:
         env:
           S2S_SESSION_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         with:
+          # With both secrets set, Claude Code would use the API key (and its separate credit balance). Your Claude
+          # plan's token wins: the API key is used only when there is no token.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          anthropic_api_key: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && secrets.ANTHROPIC_API_KEY || '' }}
           path_to_claude_code_executable: ${{ steps.cc.outputs.path }}
           plugin_marketplaces: https://github.com/Payaml3/solo-to-scale.git
           plugins: solo-to-scale@solo-to-scale
