@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -49,7 +50,10 @@ def test_every_agents_job_runs_on_your_own_runner_when_the_variable_is_set():
 @pytest.mark.skipif(not AGENTS.exists(), reason="no agents workflow in this repo")
 def test_the_overnight_poll_runs_only_on_your_own_runner():
     text = AGENTS.read_text(encoding="utf-8")
-    assert '- cron: "11,41 8-19 * * *"' in text and '- cron: "11,41 0-7,20-23 * * *"' in text
+    assert (
+        '- cron: "11,41 8-19 * * *"' in text
+        and '- cron: "11,41 0-7,20-23 * * *"' in text
+    )
     assert (
         "(github.event_name == 'schedule' && (github.event.schedule == '11,41 8-19 * * *' || "
         "vars.S2S_AGENT_RUNNER != ''))"
@@ -61,19 +65,30 @@ def test_the_setup_scripts_are_there_and_never_take_a_token_on_the_command_line(
     ps = (RUNNER / "setup-windows.ps1").read_text(encoding="utf-8")
     assert "--token-stdin" in sh and "--token)" not in sh
     assert "sha256sum -c" in sh, "the runner download is checked"
-    assert "useradd" in sh and 'id -u)" = 0' in sh, "runners run as their own user, set up by root"
+    assert "useradd" in sh and 'id -u)" = 0' in sh, (
+        "runners run as their own user, set up by root"
+    )
     assert "| wsl -d $Distro -u root" in ps and "--token-stdin" in ps
     assert "tr -d '\\r'" in ps, "a CRLF checkout must still run"
     # The variable moves the workflow, so it is set only once a runner is online.
-    assert ps.index('$_.status -eq "online"') < ps.index("gh variable set S2S_AGENT_RUNNER")
+    assert ps.index('$_.status -eq "online"') < ps.index(
+        "gh variable set S2S_AGENT_RUNNER"
+    )
     assert "-Remove" in ps and "gh variable delete S2S_AGENT_RUNNER" in ps
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+# On Windows, "bash" is often WSL's launcher, which fails with no distribution installed; the script is for Linux.
+@pytest.mark.skipif(
+    shutil.which("bash") is None or sys.platform == "win32",
+    reason="needs bash on Linux or macOS",
+)
 def test_the_linux_script_parses_and_refuses_bad_input():
     script = str(RUNNER / "setup-wsl.sh")
     assert subprocess.run(["bash", "-n", script], check=False).returncode == 0
     bad = subprocess.run(
-        ["bash", script, "--repo", "not a repo"], capture_output=True, text=True, check=False
+        ["bash", script, "--repo", "not a repo"],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert bad.returncode == 2
