@@ -11,7 +11,7 @@ model: opus
 Find and weigh the evidence behind each business decision, so decisions rest on what customers did, not on assumptions.
 
 ## Reports to
-- chief-of-staff: escalate blockers you can't clear with `python tools/tickets.py escalate <n> --by <you> --why "..."`; only chief-of-staff takes them to the founder
+- product-director: escalate blockers you can't clear with `python tools/tickets.py escalate <n> --by <you> --why "..."`; only product-director takes them to the founder
 
 ## Owns
 - founder/business-context.md evidence sections

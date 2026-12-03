@@ -32,7 +32,7 @@ def test_yaml_rejects_what_it_cannot_read(bad):
 # ---- roles and agents
 def test_roles_complete():
     roles = {x["name"]: x for x in sync_agents.load_roles()}
-    team = {"chief-of-staff", "research", "product", "architect", "engineer", "qa", "growth"}
+    team = {"chief-of-staff", "product-director", "research", "product", "architect", "engineer", "qa", "growth"}
     board = {"growth-advisor", "owner-advisor", "customer-advisor", "risk-advisor"}
     assert team | board | {"sales-advisor"} == set(roles)
     assert not roles["sales-advisor"]["enabled"]
@@ -40,13 +40,16 @@ def test_roles_complete():
         assert roles[name]["tier"] == "strongest" and roles[name]["access"] == "read-only"
 
 
-def test_chain_of_command_matches_tickets():
+def test_chain_of_command_matches_tickets(tmp_path):
     sys.path.insert(0, str(PLUGIN / "templates" / "tools"))
-    import tickets
+    import _s2s
+    (tmp_path / "founder").mkdir()
+    (tmp_path / "founder/heartbeats.json").write_text('{"roles": {"product-director": {"enabled": true}}}')
+    chain = _s2s.reports_to(tmp_path)  # with the product director's heartbeat on, as the role files describe
     roles = {x["name"]: x for x in sync_agents.load_roles()}
     team = {n: r for n, r in roles.items() if r.get("reports_to")}
-    assert set(team) == set(tickets.REPORTS_TO)
-    assert all(tickets.REPORTS_TO[n] == r["reports_to"] for n, r in team.items())
+    assert set(team) == set(chain)
+    assert all(chain[n] == r["reports_to"] for n, r in team.items())
 
 
 def test_models_have_every_tier():

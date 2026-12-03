@@ -22,8 +22,9 @@ Roles work together only through tickets: GitHub issues labelled `ticket` and `r
 - One sub-ticket per role and outcome: `python tools/tickets.py new <role> --title "<outcome>" --goal "<what>" --done-when "<check>" --why "<reason>" --parent <n> [--blocked-by <m> ...] --by <your role>`. A ticket with no parent names the objective it serves with `--objective O1` (`founder/goals.json`); sub-tickets inherit their parent's. Work toward a playbook stage's gate carries `--stage <n>` (inherited too); the autopilot counts a stage or initiative as covered once an open ticket has its label.
 - Order the work with `--blocked-by`, not with prose. `--dry-run` shows the ticket first.
 - With the `plan` gate on (`founder/gates.json`), run `python tools/tickets.py plan <parent> --by <your role> --note "<why this plan>"` once the sub-tickets exist: none can be claimed until the founder approves it. Adding a sub-ticket later means asking again.
-- Delegate only to the six team roles or `chief-of-staff`. Advisors are asked through `board-review`, never ticketed.
-- Adding a role, or giving one new powers, is the `hire` gate: use the `gate` skill.
+- Delegate only to team roles: the product director, the six built-in roles, `chief-of-staff`, and roles hired in `founder/roles.json` (`python tools/roles.py list`). Advisors are asked through `board-review`, never ticketed.
+- A ticket delivering a product backlog item carries `--backlog PB-n` (`founder/product.json`).
+- Work that needs a skill no role has is a role proposal (`propose-role` skill), set up on the founder's `/approve`. Changing a role's powers is the `hire` gate: use the `gate` skill.
 
 ## While working
 
@@ -35,7 +36,7 @@ Roles work together only through tickets: GitHub issues labelled `ticket` and `r
 
 - A ticket labelled `needs-review:<role>` is checked by that role before `done` (set with `new --review <role>`, or by the `review` map in `founder/gates.json`; `--review none` skips it). Hand it over with `handoff`, or ask on the ticket.
 - Reviewing: `python tools/tickets.py review <n> --verdict approved|changes --by <your role> --note "<what you checked>"`. Never review your own ticket. `queue` lists the reviews waiting for you.
-- Stuck and it isn't yours to decide: `python tools/tickets.py escalate <n> --by <your role> --why "<what you need>"`. It goes to your manager (`reports_to`); only the chief of staff escalates to the founder.
+- Stuck and it isn't yours to decide: `python tools/tickets.py escalate <n> --by <your role> --why "<what you need>"`. It goes to your manager: the product director while its heartbeat is on, else the chief of staff (a hired role's `reports_to`); the product director escalates to the chief of staff, and only the chief of staff escalates to the founder.
 
 ## Finish
 

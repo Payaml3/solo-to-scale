@@ -46,10 +46,13 @@ import approval  # noqa: E402
 import control  # noqa: E402
 import goals  # noqa: E402
 import heartbeat  # noqa: E402
+import product  # noqa: E402
+import roles  # noqa: E402
 import tickets  # noqa: E402
 
 OK, ERROR = 0, 5
 PLAN_LABEL, STAGE_PREFIX, GOAL_TREE = "autopilot-plan", "stage:", "goal-tree"
+PRODUCT_REVIEW = "product-review"
 DEFAULTS = {"enabled": False, "plan_every_hours": 24, "max_runs_per_day": 12, "max_parallel": 2}
 # The model each role runs on (roles/*.yaml `tier`): strongest for architecture, mid-tier for the rest.
 MODELS = {"architect": "opus"}
@@ -69,6 +72,9 @@ def settings(pol: dict[str, Any]) -> dict[str, Any]:
         v = out.get(k)
         out[k] = v if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else DEFAULTS[k]
     out["enabled"] = out.get("enabled") is True
+    # The product director plans the team's work when its heartbeat is on; otherwise the chief of staff does.
+    pd = (pol.get("roles") or {}).get("product-director") or {}
+    out["planner"] = "product-director" if pd.get("enabled") is True else "chief-of-staff"
     return out
 
 
@@ -110,6 +116,17 @@ def gaps(root: Path, open_tickets: list[dict[str, Any]], today: dt.date) -> list
         need = goals.due(root, data, today)
         if need and GOAL_TREE not in have:
             out.append({"key": GOAL_TREE, "what": f"Goal tree: {need}"})
+    backlog = product.load(root)
+    if "_error" not in backlog:
+        due_why = product.review_due(backlog, today)
+        if due_why and PRODUCT_REVIEW not in have:
+            out.append({"key": PRODUCT_REVIEW, "what": f"Product review ({due_why}): rank founder/product.json with"
+                                                       " the `product-cycle` skill, then `product.py reviewed`"})
+        for x in product.next_ready(backlog, 3):
+            key = f"{tickets.BACKLOG}{x.get('id')}"
+            if key not in have:
+                out.append({"key": key, "what": f"Backlog {x.get('id')} {x.get('title', '')} ({x.get('kind')}, score "
+                                                f"{product.score(x)}, owner {x.get('owner') or 'not set'})"})
     return out
 
 
@@ -124,9 +141,9 @@ def next_slice(root: Path) -> str:
     return ""
 
 
-def plan_body(found: list[dict[str, str]], hint: str) -> str:
+def plan_body(found: list[dict[str, str]], hint: str, role: str = "chief-of-staff") -> str:
     return "\n".join([
-        "**Role:** `role:chief-of-staff`", "**Opened by:** the autopilot (`tools/autopilot.py plan`)",
+        f"**Role:** `role:{role}`", "**Opened by:** the autopilot (`tools/autopilot.py plan`)",
         "**Parent:** none", "**Blocked by:** nothing", "",
         "## Goal",
         "> Turn every gap below into work for the right roles, so the team moves toward the objectives without"
@@ -134,14 +151,18 @@ def plan_body(found: list[dict[str, str]], hint: str) -> str:
         "## Gaps (nothing open covers these)", *[f"- `{g['key']}`: {g['what']}" for g in found],
         *([f"- next slice to build: {hint}"] if hint else []), "",
         "## How",
-        "1. Read AGENTS.md, HANDOFF.md, `python tools/goals.py show` and `python tools/tickets.py queue chief-of-staff`.",
+        f"1. Read AGENTS.md, HANDOFF.md, `python tools/goals.py show`, `python tools/product.py show` and"
+        f" `python tools/tickets.py queue {role}`.",
         "2. Each gap's key (in backticks) is the label that covers it. Where an open ticket already does the work,"
         " add that label to it instead of opening another.",
         "3. Otherwise open one ticket per role and outcome with `python tools/tickets.py new <role> ... --stage <n>`"
-        " or `--initiative <id>`, ordered with `--blocked-by`, with this ticket as `--parent`; for any other gap,"
-        " add its key as a label to the ticket that covers it.",
+        " or `--initiative <id>` or `--backlog <PB-n>`, ordered with `--blocked-by`, with this ticket as `--parent`;"
+        " for any other gap, add its key as a label to the ticket that covers it. Move a backlog item to building"
+        " with `product.py move <PB-n> building --ticket <n>`.",
+        "   A gap that needs a skill no role has (fundraising, partnerships, design...) is a role proposal:"
+        " the `propose-role` skill, never a stretched ticket.",
         "4. With the plan gate on (founder/gates.json), run `python tools/tickets.py plan <this ticket> --by"
-        " chief-of-staff --note \"<why>\"` before finishing: no sub-ticket can start until the founder approves it.",
+        f" {role} --note \"<why>\"` before finishing: no sub-ticket can start until the founder approves it.",
         "5. Anything only the founder can do (a decision, a secret, money, a go-live) goes through the `gate` skill"
         " or `tickets.py escalate`: it shows in Needs you.",
         "6. `tickets.py done` this ticket once every gap has a ticket.", "",
@@ -178,15 +199,16 @@ def plan(hub: tickets.Hub, root: Path, cfg: dict[str, Any], now: dt.datetime, dr
     if age is not None and age < cfg["plan_every_hours"]:
         print(f"planning: {len(found)} gaps, but the last plan was {age:.0f} h ago (every {cfg['plan_every_hours']} h)")
         return None
-    body = plan_body(found, next_slice(root))
+    who = cfg.get("planner") or "chief-of-staff"
+    body = plan_body(found, next_slice(root), who)
     if dry_run:
-        print(f"would open a planning ticket for role:chief-of-staff:\n\n{body}")
+        print(f"would open a planning ticket for role:{who}:\n\n{body}")
         return None
     made = hub.api("issues", "-X", "POST", payload={
         "title": f"Plan the next work: {len(found)} gap{'s' if len(found) != 1 else ''} toward the goals",
-        "body": body, "labels": [tickets.TICKET, "role:chief-of-staff", PLAN_LABEL]})
-    hub.record(made["number"], "chief-of-staff", "opened", f"autopilot: {len(found)} gaps need tickets", to="chief-of-staff")
-    print(f"planning: opened #{made['number']} for role:chief-of-staff")
+        "body": body, "labels": [tickets.TICKET, f"role:{who}", PLAN_LABEL]})
+    hub.record(made["number"], who, "opened", f"autopilot: {len(found)} gaps need tickets", to=who)
+    print(f"planning: opened #{made['number']} for role:{who}")
     return made
 
 
@@ -290,6 +312,10 @@ def due(hub: tickets.Hub, root: Path, pol: dict[str, Any], now: dt.datetime) -> 
     cfg = settings(pol)
     if not cfg["enabled"]:
         return [], ["autopilot is off: set \"autopilot\": {\"enabled\": true} in founder/heartbeats.json"]
+    try:  # hiring: approved roles get set up, new roles get their first ticket (never blocks the check)
+        roles.cmd_tick(argparse.Namespace(root=root, dry_run=False), hub, approval.policy(root))
+    except (subprocess.CalledProcessError, ValueError, KeyError, TypeError) as exc:
+        print(f"hiring: skipped ({type(exc).__name__})")
     open_tickets = hub.tickets("open")
     made = plan(hub, root, cfg, now, open_tickets=open_tickets)
     if made:

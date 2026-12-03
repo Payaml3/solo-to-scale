@@ -4,6 +4,7 @@ Founder approval gates: only the founder's own words approve, and every unclear 
 """
 from __future__ import annotations
 
+import base64
 import json
 import shutil
 import subprocess
@@ -46,6 +47,8 @@ class FakeGitHub:
         self.events: dict[int, list] = {}
         self.files: dict[int, list] = {}
         self.created: list[dict] = []
+        self.pulls: dict[int, dict] = {}
+        self.contents: dict[tuple[str, str], str] = {}
 
     def __call__(self, *args: str, payload: dict | None = None):
         path = args[0].split("?")[0].removeprefix(f"repos/{REPO}/")
@@ -56,8 +59,16 @@ class FakeGitHub:
         if path == "issues":
             want = args[0].split("labels=")[1].split("&")[0].split(",") if "labels=" in args[0] else []
             return [i for i in self.issues.values() if all(w in [lb["name"] for lb in i["labels"]] for w in want)]
+        if path.startswith("contents/"):
+            ref = args[0].split("ref=")[1]
+            key = (path.removeprefix("contents/"), ref)
+            if key not in self.contents:
+                raise subprocess.CalledProcessError(1, "gh")
+            return {"content": base64.b64encode(self.contents[key].encode()).decode()}
         parts = path.split("/")
         n = int(parts[1])
+        if parts[0] == "pulls" and len(parts) == 2:
+            return self.pulls.get(n, {"body": "", "base": {"sha": "b"}, "head": {"sha": "h"}})
         if parts[0] == "issues" and len(parts) == 2:
             return self.issues[n]
         if parts[-1] == "comments":
@@ -176,3 +187,52 @@ def test_template_policy_is_valid_and_secrets_are_founder_only():
     assert set(modes.values()) <= {"ask", "allow", "off"}
     assert modes["secrets"] == "off"
     assert {"hire", "budget", "deploy", "external", "spend", "decision", "pricing", "legal"} <= set(modes)
+
+
+def hire_setup(root, fake, approve: bool = True):
+    """A hire request #9 for a fundraising role, and PR 5 that sets it up as roles.py setup would."""
+    import argparse
+    import roles
+    gates = json.loads((root / "founder/gates.json").read_text())
+    gates["gates"]["hire"] = {"mode": "ask", "what": "Hire", "paths": ["founder/roles.json"]}
+    gates["gates"]["budget"] = {"mode": "ask", "what": "Budget", "paths": ["founder/heartbeats.json"]}
+    (root / "founder/gates.json").write_text(json.dumps(gates))
+    a = argparse.Namespace(id="fundraising", title="Fundraising lead", mission="Prepare the seed round", why="No role owns it",
+                           owns=["the data room"], never=[], skills=[], tier="strongest", access="research",
+                           reports_to="product-director", budget="120", cron="", first_title="", first_goal="",
+                           first_done_when="", objective="", by="product-director")
+    spec = roles.spec_of(a)
+    fake.issues[9] = {"number": 9, "labels": [{"name": "needs-founder"}, {"name": "gate:hire"}],
+                      "body": roles.request_body(spec, {"what": "Hire"}), "title": "[approval] Hire"}
+    fake.comments[9] = [c(FOUNDER, "/approve")] if approve else []
+    base_hb = {"roles": {"engineer": {"enabled": True, "monthly_budget_usd": 100}}}
+    new_roles, new_hb = roles.apply({}, base_hb, spec, 9)
+    fake.contents[("founder/heartbeats.json", "b")] = json.dumps(base_hb)
+    fake.contents[("founder/roles.json", "h")] = json.dumps(new_roles)
+    fake.contents[("founder/heartbeats.json", "h")] = json.dumps(new_hb)
+    fake.files[5] = ["founder/roles.json", "founder/heartbeats.json"]
+    fake.pulls[5] = {"body": "Adds the role.\n\nApproved-in: #9", "base": {"sha": "b"}, "head": {"sha": "h"}}
+    return spec, new_hb
+
+
+def test_a_hire_the_founder_approved_needs_no_label_when_the_pr_adds_exactly_that_role(root, fake):
+    hire_setup(root, fake)
+    assert approval.main(["pr", "5", "--root", str(root)]) == approval.APPROVED
+
+
+def test_a_hire_pr_fails_closed(root, fake):
+    run = lambda: approval.main(["pr", "5", "--root", str(root)])  # noqa: E731
+    spec, new_hb = hire_setup(root, fake, approve=False)
+    assert run() == approval.NO, "not approved yet"
+    fake.comments[9] = [c(OTHER, "/approve")]
+    assert run() == approval.NO, "only a founder approves"
+    fake.comments[9] = [c(FOUNDER, "/approve")]
+    new_hb["roles"]["engineer"]["monthly_budget_usd"] = 900
+    fake.contents[("founder/heartbeats.json", "h")] = json.dumps(new_hb)
+    assert run() == approval.NO, "a budget raise for another role rides along"
+    hire_setup(root, fake)
+    fake.issues[9]["body"] = fake.issues[9]["body"].replace('"monthly_budget_usd": 120.0', '"monthly_budget_usd": 999.0')
+    assert run() == approval.NO, "the request was edited after it was proposed"
+    hire_setup(root, fake)
+    fake.files[5].append("render.yaml")
+    assert run() == approval.NO, "other gated files need the label"

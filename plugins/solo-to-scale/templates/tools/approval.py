@@ -24,6 +24,7 @@ Python 3 standard library plus the gh CLI.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import fnmatch
 import json
@@ -266,8 +267,51 @@ def cmd_pr(a: argparse.Namespace, pol: dict[str, Any], repo: str) -> int:
     if approved:
         print(f"Approved: a founder added {PR_LABEL}.")
         return APPROVED
+    why = approved_hire(repo, a.number, hits, pol)
+    if why == "":
+        return APPROVED
+    if why:
+        print(f"Not covered by a hire approval: {why}")
     print(f"Needs founder approval: a founder must add the {PR_LABEL} label to this pull request.")
     return NO
+
+
+def file_at(repo: str, path: str, ref: str) -> str:
+    try:
+        got = gh(f"repos/{repo}/contents/{path}?ref={ref}")
+    except subprocess.CalledProcessError:
+        return ""  # not there at that ref
+    return base64.b64decode(got.get("content") or "").decode("utf-8") if isinstance(got, dict) else ""
+
+
+def approved_hire(repo: str, number: int, hits: dict[str, list[str]], pol: dict[str, Any]) -> str | None:
+    """A pull request that sets up a role the founder approved (`Approved-in: #N`, from `roles.py setup`) needs no
+    label: '' when #N is an approved hire request whose role is exactly what this PR adds; None when the PR doesn't
+    claim one; otherwise why not. Fails closed."""
+    import roles  # here, not at the top: roles imports this module
+
+    pr = gh(f"repos/{repo}/pulls/{number}")
+    m = roles.APPROVED_IN.search(pr.get("body") or "")
+    if not m:
+        return None
+    n = int(m.group(1))
+    if set(hits) - {"hire", "budget"} or {f for fs in hits.values() for f in fs} - set(roles.FILES):
+        return "it changes gated files beyond founder/roles.json and founder/heartbeats.json"
+    issue = gh(f"repos/{repo}/issues/{n}")
+    if "gate:hire" not in [lb["name"] for lb in issue.get("labels", [])]:
+        return f"#{n} is not a hire request"
+    spec = roles.spec_from_issue(issue)
+    if not spec:
+        return f"#{n}'s role can't be read or changed after it was proposed"
+    if (pol["gates"].get("hire") or {}).get("mode") != "allow" and \
+            decide(comments(repo, n), founders(pol, repo))["state"] != "approved":
+        return f"#{n} is not approved by a founder"
+    base, head = pr["base"]["sha"], pr["head"]["sha"]
+    why = roles.verify_change({f: file_at(repo, f, base) for f in roles.FILES},
+                              {f: file_at(repo, f, head) for f in roles.FILES}, spec, n)
+    if not why:
+        print(f"Approved: it adds role {spec['id']} exactly as the founder approved in #{n}.")
+    return why
 
 
 def main(argv: list[str] | None = None) -> int:

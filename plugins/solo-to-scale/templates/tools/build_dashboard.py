@@ -190,7 +190,7 @@ def repo_data(root: Path, cfg_dash: dict[str, Any]) -> dict[str, Any]:
         "gates": sorted(str(k)[:40] for k, v in approval.policy(root)["gates"].items()
                         if isinstance(v, dict) and v.get("mode") != "allow")[:30],
         "approved_words": cfg.get("approved_words") or ["Approved"],
-        "reports_to": dict(tickets.REPORTS_TO),
+        "reports_to": s.reports_to(root),
     }
 
 
