@@ -188,7 +188,7 @@ def minutes(seconds: float) -> str:
 def entries(comments: list[dict[str, Any]], month: str) -> list[dict[str, Any]]:
     """The month's cost entries as records, oldest first. Anything malformed is skipped, never trusted."""
     out = []
-    for c in comments:
+    for c in tickets.unroll(comments):
         m = MARK.search(c.get("body") or "")
         try:
             data = json.loads(m.group(1)) if m else None
@@ -275,7 +275,7 @@ class Costs:
             if len(got) < 100:
                 break
             page += 1
-        return out
+        return tickets.unroll(out)
 
     def totals(self) -> dict[str, float]:
         return spent(self.comments(), self.month)
@@ -486,7 +486,8 @@ def cmd_end(a: argparse.Namespace, hub: tickets.Hub, pol: dict[str, Any]) -> int
             record["objective"] = goals.objective_of(tickets.labels_of(hub.issue(a.ticket)))
         except (subprocess.CalledProcessError, ValueError, KeyError, TypeError):
             pass
-    hub.comment(costs.log_issue(create=True), cost_entry(a.role, usd, month, how, a.ticket, a.note, record))
+    record["at"] = tickets.now_iso()
+    hub.append(costs.log_issue(create=True), cost_entry(a.role, usd, month, how, a.ticket, a.note, record))
     after = {**before, a.role: before.get(a.role, 0) + usd}
     cap, used, _ = standing(hub, a.root, pol, a.role, month, after)
     print(f"recorded ${usd:.2f} ({how}) for role:{a.role}; {month}: ${used:.2f}" + (f" of ${cap:.2f}" if cap else ""))
@@ -500,7 +501,7 @@ def cmd_end(a: argparse.Namespace, hub: tickets.Hub, pol: dict[str, Any]) -> int
             if was < mark * cap_ <= now_:
                 why = f"${now_:.2f} of ${cap_:.2f} for {month}: {word}."
                 print(f"{'company ' if who == 'the company' else ''}budget {word}")
-                hub.comment(costs.log_issue(create=True), f"**{who}** budget warning\n\n{tickets.quote(why)}")
+                hub.append(costs.log_issue(create=True), f"**{who}** budget warning\n\n{tickets.quote(why)}")
                 if a.ticket:
                     hub.record(a.ticket, a.role, "budget warning", ("company: " if who == "the company" else "") + why)
                 break

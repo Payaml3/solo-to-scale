@@ -38,8 +38,7 @@ class Fake(FakeGitHub):
         if len(parts) == 3 and parts[0] == "issues" and parts[2] == "comments":
             n = int(parts[1])
             if method == "POST":
-                self.comments[n].append({"user": {"login": self.author}, "body": payload["body"], "created_at": "x"})
-                return {}
+                return self.add_comment(n, payload["body"], self.author, "x")
             q = urllib.parse.parse_qs(query)
             page, size = int(q.get("page", ["1"])[0]), int(q.get("per_page", ["30"])[0])
             return self.comments[n][(page - 1) * size: page * size]
@@ -197,6 +196,7 @@ def test_each_run_records_its_outcome_time_objective_and_session(root, fake, cap
     assert first["session"] == "https://claude.ai/code/session_x" and first["model"] == "mid-tier"
     assert second["outcome"] == "no-work" and second["session"] == "" and second["seconds"] is None, "only https links"
     assert ", worked, 10 min" in fake.comments[log["number"]][0]["body"]
+    assert len(fake.comments[log["number"]]) == 1, "a day's runs share one edited comment: no email per run"
     capsys.readouterr()
     assert run(root, "runs", "--role", "engineer") == heartbeat.OK
     out = capsys.readouterr().out
