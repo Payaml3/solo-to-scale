@@ -3,6 +3,8 @@
 Agent coordination through GitHub issues. A ticket is an issue labelled `ticket` and `role:<role>`; its body
 holds the parent and the blockers. Roles delegate, hand off, block and finish work here, and every action is
 written to one activity log (an issue labelled `activity-log`) and, except for a claim, to the ticket.
+Routine entries go into one rolling comment per issue per day, edited in place: GitHub emails a new comment to
+everyone watching, but never an edit, so the founder gets at most one email per issue per day, not one per entry.
 
   python tools/tickets.py new <role> --title "..." --goal "..." [--initiative I1 | --objective O1] [--parent N] [--blocked-by N ...] --by <role>
                                          # the initiative (founder/goals.json) becomes the label initiative:I1
@@ -37,11 +39,13 @@ Python 3 standard library plus the gh CLI.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 import urllib.parse
 from pathlib import Path
 from typing import Any
@@ -58,6 +62,12 @@ VERDICTS = ("approved", "changes")
 REVIEW = re.compile(r"<!-- s2s:review (\{.*?\}) -->")
 TICKET, CLAIMED, BLOCKED, LOG = "ticket", "claimed", "blocked", "activity-log"
 CLAIM_REF = "refs/claims/"
+ROLL_REF = "refs/s2s-roll/"  # a short lock while one writer edits an issue's rolling comment
+ROLL = "<!-- s2s:roll "
+ROLL_LIMIT = 60000  # GitHub caps a comment at 65,536 characters; start a new one before that
+ROLL_TRIES, ROLL_WAIT, ROLL_STALE = 8, 1.5, 120  # lock attempts, seconds between them, seconds before a lock is stale
+ENTRY_START = re.compile(r"(?=<!-- s2s:(?:activity|cost) \{)")
+ENTRY_DATA = re.compile(r"<!-- s2s:\w+ (\{.*?\}) -->")
 ROLES = ("chief-of-staff", *s.ROLES)
 # Chain of command (roles/*.yaml `reports_to`): blockers go to the manager first; only the chief of staff
 # escalates to the founder.
@@ -127,9 +137,33 @@ def entry(role: str, action: str, ticket: int, why: str, **extra: Any) -> str:
     return f"<!-- s2s:activity {json.dumps(data, ensure_ascii=False)} -->\n{head}\n\n{quote(why)}"
 
 
+def now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def unroll(comments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each entry of a rolling comment as a comment of its own, stamped with the entry's own time."""
+    out = []
+    for c in comments:
+        body = c.get("body") or ""
+        if not body.startswith(ROLL):
+            out.append(c)
+            continue
+        for piece in ENTRY_START.split(body):
+            m = ENTRY_DATA.match(piece)
+            if not m:
+                continue
+            try:
+                at = json.loads(m.group(1)).get("at")
+            except (ValueError, AttributeError):
+                at = None
+            out.append({**c, "body": piece.rstrip(), "created_at": at if isinstance(at, str) and at else c.get("created_at", "")})
+    return out
+
+
 def parse_log(comments: list[dict[str, Any]]) -> list[dict[str, Any]]:
     rows = []
-    for c in comments:
+    for c in unroll(comments):
         m = MARK.search(c.get("body") or "")
         if not m:
             continue
@@ -179,16 +213,83 @@ class Hub:
         self.api(f"issues/{n}/comments", "-X", "POST", payload={"body": body})
 
     def record(self, n: int, role: str, action: str, why: str, *, on_ticket: bool = True, **extra: Any) -> None:
-        """One comment in the activity log and, unless on_ticket is False, one on the ticket."""
-        body = entry(role, action, n, why, **extra)
+        """One entry in the activity log and, unless on_ticket is False, one on the ticket: each in that issue's
+        rolling comment for the day, so a routine update never sends the founder an email of its own."""
+        body = entry(role, action, n, why, at=now_iso(), **extra)
         if on_ticket:
-            self.comment(n, body)
+            self.append(n, body)
         logs = self.tickets("all", LOG)
         log_n = logs[0]["number"] if logs else self.api("issues", "-X", "POST", payload={
             "title": "Activity log", "labels": [LOG],
             "body": "Who did what, and why. Written by `tools/tickets.py`; read it with `python tools/tickets.py log`."
-                    " A record, never an approval."})["number"]
-        self.comment(log_n, body)
+                    " A record, never an approval. One comment a day, edited as entries arrive, so it emails once"
+                    " a day at most."})["number"]
+        self.append(log_n, body)
+
+    def append(self, n: int, body: str) -> None:
+        """Add an entry to issue n's rolling comment for today (UTC). GitHub emails watchers about a new comment,
+        never about an edit. Lossless: if the lock or the edit fails, the entry goes in a new comment instead."""
+        day = now_iso()[:10]
+        head = f"{ROLL}{day} -->\n_Updates for {day}, added to this comment as they happen (an edit sends no email)._"
+        if self.roll_lock(n):
+            try:
+                mine = self.rolling(n, day)
+                if mine and len(mine["body"]) + len(body) + 2 <= ROLL_LIMIT:
+                    self.api(f"issues/comments/{mine['id']}", "-X", "PATCH", payload={"body": f"{mine['body']}\n\n{body}"})
+                    return
+                self.comment(n, f"{head}\n\n{body}")
+                return
+            except (subprocess.CalledProcessError, KeyError, TypeError):
+                pass
+            finally:
+                self.roll_unlock(n)
+        self.comment(n, f"{head}\n\n{body}")
+
+    def rolling(self, n: int, day: str) -> dict[str, Any] | None:
+        """Today's rolling comment on issue n, the latest if there are several; None if there is none yet."""
+        found: list[dict[str, Any]] = []
+        for page in range(1, 11):
+            got = self.api(f"issues/{n}/comments?since={day}T00:00:00Z&per_page=100&page={page}") or []
+            found += [c for c in got if (c.get("body") or "").startswith(f"{ROLL}{day} -->")]
+            if len(got) < 100:
+                break
+        return found[-1] if found else None
+
+    def roll_lock(self, n: int) -> bool:
+        """A ref as a short lock, so two writers never edit one comment at once and drop an entry. A lock older
+        than ROLL_STALE seconds is a crashed writer's, and is cleared."""
+        for attempt in range(ROLL_TRIES):
+            try:
+                self.make_ref(f"{ROLL_REF}{n}", f"roll lock #{n} at {int(time.time())}")
+                return True
+            except subprocess.CalledProcessError:
+                pass
+            try:
+                ref = self.api(f"git/ref/{ROLL_REF[5:]}{n}")
+                msg = self.api(f"git/commits/{ref['object']['sha']}").get("message", "")
+                m = re.search(r" at (\d+)", msg)
+                if not m or time.time() - int(m.group(1)) > ROLL_STALE:
+                    self.roll_unlock(n)
+                    continue
+            except (subprocess.CalledProcessError, KeyError, TypeError):
+                pass
+            if attempt < ROLL_TRIES - 1:
+                time.sleep(ROLL_WAIT)
+        return False
+
+    def roll_unlock(self, n: int) -> None:
+        try:
+            self.api(f"git/refs/{ROLL_REF[5:]}{n}", "-X", "DELETE")
+        except subprocess.CalledProcessError:
+            pass
+
+    def make_ref(self, ref: str, message: str) -> None:
+        """Create ref at a new root commit; raises if it exists. Creating a ref is atomic on GitHub."""
+        if not getattr(self, "_tree", None):
+            branch = self.api("").get("default_branch", "main")
+            self._tree = self.api(f"commits/{urllib.parse.quote(branch, safe='')}")["commit"]["tree"]["sha"]
+        commit = self.api("git/commits", "-X", "POST", payload={"message": message, "tree": self._tree, "parents": []})
+        self.api("git/refs", "-X", "POST", payload={"ref": ref, "sha": commit["sha"]})
 
     # The claim lock: a ref per ticket. Creating an existing ref fails, so only one claimant wins.
     def holder(self, n: int) -> str | None:

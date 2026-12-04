@@ -42,6 +42,15 @@ class FakeGitHub:
         self.commits: dict[str, dict] = {}
         self.sub_issues: list[tuple[int, int]] = []
         self.fail_refs = False
+        self.next_comment = 100
+        self.posts = 0  # comments created: each one is an email to watchers; an edit is not
+
+    def add_comment(self, n: int, body: str, login: str = "acme", at: str = "2026-11-23T12:00:00Z") -> dict:
+        self.next_comment += 1
+        self.posts += 1
+        c = {"id": self.next_comment, "user": {"login": login}, "body": body, "created_at": at}
+        self.comments[n].append(c)
+        return c
 
     def make(self, title: str, body: str = "", labels: list[str] | None = None, state: str = "open") -> int:
         n = len(self.issues) + 1
@@ -94,6 +103,10 @@ class FakeGitHub:
             state = q.get("state", ["open"])[0]
             return [i for i in self.issues.values() if all(w in self.names(i["number"]) for w in want if w)
                     and (state == "all" or i["state"] == state)]
+        if parts[:2] == ["issues", "comments"] and method == "PATCH":
+            c = next(c for cs in self.comments.values() for c in cs if c.get("id") == int(parts[2]))
+            c["body"] = payload["body"]
+            return c
         n = int(parts[1])
         if len(parts) == 2:
             if method == "PATCH":
@@ -101,9 +114,7 @@ class FakeGitHub:
             return self.issues[n]
         if parts[2] == "comments":
             if method == "POST":
-                self.comments[n].append({"user": {"login": "acme"}, "body": payload["body"],
-                                         "created_at": "2026-11-23T12:00:00Z"})
-                return {}
+                return self.add_comment(n, payload["body"])
             return self.comments[n]
         if parts[2] == "labels" and method == "POST":
             self.issues[n]["labels"] += [{"name": lb} for lb in payload["labels"] if lb not in self.names(n)]
@@ -319,3 +330,50 @@ def test_queue_lists_reviews_waiting_for_the_role(root, fake, capsys):
                   ["ticket", "role:engineer", "needs-review:qa"])
     assert run(root, "queue", "qa") == tickets.OK
     assert f"review: #{n} Build (role:engineer)" in capsys.readouterr().out
+
+
+def test_routine_entries_edit_one_comment_a_day_instead_of_emailing_each(root, fake):
+    n, other = ticket(fake, "engineer"), ticket(fake, "qa")
+    for i in range(3):
+        assert run(root, "block", str(n), "--on", str(other), "--why", f"waiting {i}", "--by", "engineer") == 0
+    log = next(i["number"] for i in fake.issues.values() if "activity-log" in fake.names(i["number"]))
+    assert len(fake.comments[n]) == 1, "three updates to a ticket are one comment, edited"
+    assert len(fake.comments[log]) == 1, "three log entries are one comment, edited"
+    assert fake.posts == 2
+    rows = log_rows(fake)
+    assert [r["why"] for r in rows] == ["waiting 0", "waiting 1", "waiting 2"]
+    assert all(r["at"].endswith("Z") and r["at"][:4].isdigit() for r in rows), "each entry keeps its own time"
+
+
+def test_a_held_lock_never_loses_an_entry(root, fake, monkeypatch):
+    monkeypatch.setattr(tickets, "ROLL_WAIT", 0)
+    monkeypatch.setattr(tickets.time, "time", lambda: 1_800_000_000.0)
+    n, other = ticket(fake, "engineer"), ticket(fake, "qa")
+    assert run(root, "block", str(n), "--on", str(other), "--why", "first", "--by", "engineer") == 0
+    hub = tickets.Hub(REPO)
+    hub.make_ref(f"{tickets.ROLL_REF}{n}", "roll lock #%d at %d" % (n, 1_800_000_000 - 5))  # a live writer
+    hub.append(n, tickets.entry("engineer", "noted", n, "second", at="2026-11-23T12:01:00Z"))
+    assert len(fake.comments[n]) == 2, "while another writer edits, the entry goes in a new comment"
+    assert [r["why"] for r in tickets.parse_log(fake.comments[n])] == ["first", "second"]
+
+
+def test_a_stale_lock_is_cleared(root, fake, monkeypatch):
+    monkeypatch.setattr(tickets, "ROLL_WAIT", 0)
+    monkeypatch.setattr(tickets.time, "time", lambda: 1_800_000_000.0)
+    n, other = ticket(fake, "engineer"), ticket(fake, "qa")
+    assert run(root, "block", str(n), "--on", str(other), "--why", "first", "--by", "engineer") == 0
+    hub = tickets.Hub(REPO)
+    hub.make_ref(f"{tickets.ROLL_REF}{n}", "roll lock #%d at %d" % (n, 1_800_000_000 - 3600))  # a crashed writer
+    hub.append(n, tickets.entry("engineer", "noted", n, "second", at="2026-11-23T12:01:00Z"))
+    assert len(fake.comments[n]) == 1
+    assert f"{tickets.ROLL_REF}{n}" not in fake.refs, "the lock is released after the edit"
+
+
+def test_unroll_keeps_plain_comments_and_splits_rolling_ones():
+    a = tickets.entry("qa", "reviewed", 4, "ok", at="2026-11-23T10:00:00Z")
+    b = tickets.entry("qa", "done", 4, "shipped", at="2026-11-23T11:00:00Z")
+    rolled = {"body": f"{tickets.ROLL}2026-11-23 -->\n_head_\n\n{a}\n\n{b}", "created_at": "2026-11-23T09:00:00Z"}
+    plain = {"body": a, "created_at": "2026-11-22T09:00:00Z"}
+    rows = tickets.parse_log([plain, rolled])
+    assert [(r["action"], r["at"]) for r in rows] == [("reviewed", "2026-11-22T09:00:00Z"),
+                                                     ("reviewed", "2026-11-23T10:00:00Z"), ("done", "2026-11-23T11:00:00Z")]

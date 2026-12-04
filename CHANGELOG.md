@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.24.4 (2026-12-04)
+
+- **No email per agent comment.** Every activity-log entry, run cost and ticket update was a new issue comment, and GitHub emails each new comment to everyone watching the repo or the issue: dozens of emails a day. `tickets.py` now adds routine entries to one rolling comment per issue per day (`<!-- s2s:roll YYYY-MM-DD -->`) and edits it, and GitHub never emails an edit; `heartbeat.py` does the same for the cost log. A short lock (`refs/s2s-roll/<n>`, cleared after 2 minutes if a writer crashed) stops two agents from overwriting each other, and if the lock or the edit fails the entry goes in a new comment, so nothing is lost. Each entry keeps its own time (`at`), and the dashboard, `tickets.py log` and the budgets read rolling and old one-entry comments alike. Needs you mentions, reviews and escalations still post new comments, so what needs you still emails you.
+
 ## v2.24.3 (2026-12-03)
 
 - **A running agent shows green.** Green used to mean "holds a ticket", so a run with no ticket (the product director planning, research, the product review) stayed grey while it worked. The dashboard now also reads each role's run lock (`refs/heartbeats/<role>`, taken by `heartbeat.py start` and freed by `end`) and shows that agent as working, with "Running now, started 5m ago". On Vercel's live updates this needs read-only **Contents** access on `S2S_GITHUB_TOKEN`; without it, the next rebuild shows it.
