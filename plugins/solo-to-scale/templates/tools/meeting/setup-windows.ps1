@@ -50,24 +50,47 @@ function Get-File([string]$Url, [string]$Out) {
 $Py = (Get-Command python -ErrorAction SilentlyContinue)
 if (-not $Py) { winget install --id Python.Python.3.12 -e --accept-source-agreements --accept-package-agreements; $Py = Get-Command python }
 
-# 2. Ollama and the model
+# 2. Ollama and the model (skipped when they are already here, so a rerun is quick)
+$OllamaDir = Join-Path $env:LOCALAPPDATA "Programs\Ollama"
+if (-not (Get-Command ollama -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $OllamaDir "ollama.exe"))) {
+    $env:Path += ";$OllamaDir"
+}
 if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
     Write-Host "Installing Ollama"
     winget install --id Ollama.Ollama -e --accept-source-agreements --accept-package-agreements
-    $env:Path += ";$env:LOCALAPPDATA\Programs\Ollama"
+    $env:Path += ";$OllamaDir"
 }
-Write-Host "Pulling $Model (once)"
-ollama pull $Model
+if ((ollama list 2>$null | Out-String) -match [regex]::Escape($Model)) {
+    Write-Host "Model $Model is already here"
+} else {
+    Write-Host "Pulling $Model (once)"
+    ollama pull $Model
+}
 
-# 3. whisper.cpp: the newest release's Windows build (CUDA when there is an NVIDIA GPU) and its speech model
+# 3. whisper.cpp: a recent release's Windows build (CUDA when there is an NVIDIA GPU) and its speech model.
+# The newest release sometimes has no Windows builds yet, so look through the last few and take the first that has one.
 $Wdir = Join-Path $Home2 "whisper"
 if (-not (Get-ChildItem $Wdir -Recurse -Include whisper-server.exe, server.exe -ErrorAction SilentlyContinue)) {
-    $rel = Invoke-RestMethod "https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest"
-    $want = if ($Gpu) { "whisper-cublas-12*-bin-x64.zip" } else { "whisper-bin-x64.zip" }
-    $asset = $rel.assets | Where-Object { $_.name -like $want } | Select-Object -First 1
-    if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -eq "whisper-bin-x64.zip" } | Select-Object -First 1 }
-    $zip = Join-Path $Home2 $asset.name
-    Get-File $asset.browser_download_url $zip
+    $want = @("whisper-bin-x64.zip", "whisper-bin-x64*.zip")
+    if ($Gpu) { $want = @("whisper-cublas-12*-bin-x64.zip") + $want }
+    $url = $null; $name = $null
+    try {
+        $rels = Invoke-RestMethod "https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=10"
+        foreach ($pattern in $want) {
+            foreach ($rel in $rels) {
+                $a = $rel.assets | Where-Object { $_.name -like $pattern } | Select-Object -First 1
+                if ($a) { $url = $a.browser_download_url; $name = $a.name; break }
+            }
+            if ($url) { break }
+        }
+    } catch { Write-Host "  GitHub's release list wasn't reachable ($($_.Exception.Message)); using a known release" }
+    if (-not $url) {
+        $name = "whisper-bin-x64.zip"
+        $url = "https://github.com/ggml-org/whisper.cpp/releases/download/v1.7.6/whisper-bin-x64.zip"
+    }
+    Write-Host "Speech-to-text: $url"
+    $zip = Join-Path $Home2 $name
+    Get-File $url $zip
     Expand-Archive $zip -DestinationPath $Wdir -Force
 }
 # Newer releases name it whisper-server.exe; older ones server.exe.

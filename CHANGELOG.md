@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.26.1 (2026-12-15)
+
+- **The Windows voice stand-up setup no longer stops at whisper.cpp.** When the newest whisper.cpp release had no Windows build yet, `setup-windows.ps1` found no file to download and failed in `Expand-Archive`. It now looks through the last ten releases for the build it needs, and falls back to a known release (v1.7.6) when GitHub's list can't be read.
+- **Running the setup again is quick.** It finds Ollama in its usual folder even when this window's PATH doesn't have it yet, and skips the model download when `ollama list` already has it; Python, whisper.cpp, Piper and the voices were already skipped when present.
+
 ## v2.26.0 (2026-12-15)
 
 - **The daily stand-up is now a voice meeting on your own PC, with open-source models only.** No GitHub Actions and no paid API: Whisper (whisper.cpp) hears you, a local model in Ollama (gemma3:4b, gemma3:12b with an NVIDIA GPU) thinks for the team and the board, and Piper gives every member its own voice, in Persian or English. New `tools/meeting/` (`server.py` and `room.html`, standard library only; `engine.py` runs the order of speakers; `avatars.py`), set up once with `setup-windows.ps1` or `setup.sh`, which also opens the room every working morning, waiting for your Start.
