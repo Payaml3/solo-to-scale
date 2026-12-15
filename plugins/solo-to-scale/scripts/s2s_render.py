@@ -35,6 +35,8 @@ FOUNDER_OWNED = [
     ".claude/governance.json", ".claude/settings.json", ".codex/config.toml",
 ]
 NOT_RENDERED = ["views/*", "agents-optional/*"]
+# Files the plugin used to install and no longer does: upgrade lists them for deletion when they still carry its header.
+RETIRED = {".github/workflows/standup.yml": "the daily stand-up moved to your own PC (tools/meeting/), with no Actions"}
 ROLES = ["chief-of-staff", "product-director", "research", "product", "architect", "engineer", "qa", "growth", "board"]
 
 

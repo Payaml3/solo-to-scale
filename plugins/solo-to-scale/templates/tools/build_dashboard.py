@@ -584,7 +584,7 @@ def running_now(hub: tickets.Hub, now: dt.datetime) -> dict[str, str]:
 
 
 def meeting(hub: tickets.Hub, root: Path, now: dt.datetime) -> dict[str, Any] | None:
-    """The newest stand-up room (tools/standup.py), for the Meeting room tab; None when there is none or it can't
+    """The newest saved stand-up (tools/standup.py), for the Meeting room tab; None when there is none or it can't
     be read, so the rest of the page never depends on it."""
     try:
         return standup.latest(hub, root, now)
@@ -710,10 +710,7 @@ def live_part(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def signature(part: dict[str, Any]) -> str:
-    """Changes when the GitHub half does, so the page redraws only then. The meeting room is left out: it redraws
-    itself in place from /api/live?part=meeting, so a live meeting never reloads the page."""
-    gh = {k: v for k, v in (part.get("github") or {}).items() if k != "meeting"}
-    part = {**part, "github": gh}
+    """Changes when the GitHub half does, so the page redraws only then."""
     return hashlib.sha256(json.dumps(part, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
 
@@ -746,23 +743,6 @@ def live(root: Path, now: dt.datetime | None = None) -> dict[str, Any]:
     part = live_part(data)
     return {"s2s": "live", "ok": bool(data["github"].get("ok")), "why": data["github"].get("why", ""),
             "at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "sig": signature(part), **part}
-
-
-def live_meeting(root: Path, now: dt.datetime | None = None) -> dict[str, Any]:
-    """Only the meeting room, read fresh: what /api/live?part=meeting answers every few seconds during a meeting.
-    Two or three GitHub reads, never a write."""
-    now = now or dt.datetime.now(dt.timezone.utc)
-    repo = approval.repo_name(root)
-    if not repo:
-        return {"s2s": "live", "ok": False, "why": "can't tell which GitHub repo this is"}
-    s.GH_MEMO = {}
-    try:
-        found = standup.latest(tickets.Hub(repo), root, now)
-    except (subprocess.CalledProcessError, FileNotFoundError, ValueError, KeyError, TypeError) as exc:
-        return {"s2s": "live", "ok": False, "why": f"GitHub unavailable or unexpected reply ({type(exc).__name__})"}
-    finally:
-        s.GH_MEMO = None
-    return {"s2s": "live", "ok": True, "at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "meeting": found}
 
 
 def write_live(root: Path, out: Path, data: dict[str, Any]) -> bool:

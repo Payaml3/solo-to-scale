@@ -8,8 +8,6 @@ JSON, read fresh from GitHub with S2S_GITHUB_TOKEN: a fine-grained token for thi
 Issues and Pull requests (and Contents, to see runs going now), which the founder adds as an environment variable on the Vercel project. It only reads
 (tools/_s2s.py gh_http refuses anything but GET). Vercel's cache keeps one answer for a minute, so however many
 tabs are open GitHub is asked at most once a minute. It sits behind the same Vercel Authentication as the page.
-GET /api/live?part=meeting answers only the stand-up's meeting room, cached MEETING_SECONDS, so the Meeting room
-tab follows a live meeting within seconds for two or three GitHub reads a time.
 Python 3 standard library only.
 """
 from __future__ import annotations
@@ -24,10 +22,9 @@ from typing import Any
 LIB = Path(__file__).resolve().parent / "_live"
 TOKEN = "S2S_GITHUB_TOKEN"
 CACHE_SECONDS = 60
-MEETING_SECONDS = 5
 
 
-def answer(part: str = "") -> dict[str, Any]:
+def answer() -> dict[str, Any]:
     token = os.environ.get(TOKEN, "").strip()
     if not token:
         return {"s2s": "live", "ok": False,
@@ -44,14 +41,13 @@ def answer(part: str = "") -> dict[str, Any]:
         repo = ""
     if repo:
         os.environ.setdefault("GITHUB_REPOSITORY", repo)
-    return bd.live_meeting(LIB) if part == "meeting" else bd.live(LIB)
+    return bd.live(LIB)
 
 
 class handler(BaseHTTPRequestHandler):  # noqa: N801 - the name Vercel's Python runtime looks for
     def do_GET(self) -> None:  # noqa: N802
-        part = "meeting" if "part=meeting" in (getattr(self, "path", "") or "").partition("?")[2].split("&") else ""
         try:
-            body = answer(part)
+            body = answer()
         except Exception as exc:  # noqa: BLE001 - the page keeps its built data and says why
             body = {"s2s": "live", "ok": False, "why": f"the live function failed ({type(exc).__name__})"}
         raw = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -59,7 +55,7 @@ class handler(BaseHTTPRequestHandler):  # noqa: N801 - the name Vercel's Python 
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "private, no-store")
         if body.get("ok"):
-            self.send_header("Vercel-CDN-Cache-Control", f"max-age={MEETING_SECONDS if part else CACHE_SECONDS}")
+            self.send_header("Vercel-CDN-Cache-Control", f"max-age={CACHE_SECONDS}")
         self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()

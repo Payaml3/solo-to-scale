@@ -143,6 +143,9 @@ def plan_upgrade(repo: Path, extra: dict[str, Any], today: str) -> tuple[r.Plan,
         plan.notes += legacy_moves(repo, ini.assess(repo))
     else:
         plan.notes.append(f"Upgrade {version} -> {r.plugin_version()}.")
+        for rel, why in r.RETIRED.items():
+            if r.GENERATED_HEADER in ini.read(repo / rel):
+                plan.notes.append(f"Delete {rel}: retired, {why}.")
         plan.notes += name_report(repo, old_name or "", answers["project"]["name"])
     return plan, legacy
 

@@ -874,29 +874,11 @@ def test_a_running_agent_shows_as_working_even_without_a_ticket(monkeypatch):
     assert "claimed.length || running" in page and "function runningNow" in page
 
 
-def test_the_meeting_room_is_on_the_page_and_its_own_live_answer_never_reloads_it(root, fake, tmp_path, monkeypatch):
+def test_the_last_saved_stand_up_is_on_the_page(root, fake):
     import standup
-    vercel_settings(root)
-    n = fake.make("Daily stand-up · 2026-11-23", standup.proposal_body("2026-11-23", 30, ["### 1. Where we are"]), [standup.LABEL])
-    fake.issues[n]["created_at"] = "2026-11-23T07:00:00Z"
-    data = bd.build(root, now=NOW)
-    m = data["github"]["meeting"]
-    assert m["state"] == "proposed" and m["agenda"] == ["### 1. Where we are"] and len(m["people"]["board"]) == 4
-    sig = data["live"]["sig"]
-    fake.comments[n].append({"id": 1, "user": {"login": "acme"}, "body": "/standup start", "created_at": "2026-11-23T11:00:00Z"})
-    again = bd.build(root, now=NOW)
-    assert again["github"]["meeting"]["state"] == "starting" and again["live"]["sig"] == sig, "a meeting never reloads the page"
-    out = tmp_path / "site"
-    bd.write_live(root, out, again)
-    mod = load_live(out)
-    monkeypatch.setenv("S2S_GITHUB_TOKEN", "ghp_test")
-    monkeypatch.setattr(bd.dt, "datetime", type("T", (dt.datetime,), {"now": staticmethod(lambda tz=None: NOW)}))
-    h = mod.handler.__new__(mod.handler)
-    import io
-    h.wfile, h.request_version, h.requestline, h.command = io.BytesIO(), "HTTP/1.1", "GET /api/live?part=meeting HTTP/1.1", "GET"
-    h.path, h.client_address = "/api/live?part=meeting", ("127.0.0.1", 0)
-    h.do_GET()
-    head, _, body = h.wfile.getvalue().partition(b"\r\n\r\n")
-    got = json.loads(body)
-    assert got["ok"] and got["meeting"]["state"] == "starting" and "github" not in got
-    assert b"max-age=5" in head
+    n = fake.make("Daily stand-up · 2026-11-23", "Held on the founder's PC.", [standup.LABEL, standup.ENDED], state="closed")
+    fake.issues[n]["created_at"] = "2026-11-23T08:00:00Z"
+    fake.comments[n].append({"id": 1, "user": {"login": "acme-bot"}, "created_at": "2026-11-23T08:31:00Z",
+                             "body": standup.MINUTES_MARK + "\n## Minutes\n\nHosting is picked by Friday."})
+    m = bd.build(root, now=NOW)["github"]["meeting"]
+    assert m["state"] == "ended" and "Hosting is picked by Friday." in m["summary"] and len(m["people"]["board"]) == 4

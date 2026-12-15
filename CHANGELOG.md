@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.26.0 (2026-12-15)
+
+- **The daily stand-up is now a voice meeting on your own PC, with open-source models only.** No GitHub Actions and no paid API: Whisper (whisper.cpp) hears you, a local model in Ollama (gemma3:4b, gemma3:12b with an NVIDIA GPU) thinks for the team and the board, and Piper gives every member its own voice, in Persian or English. New `tools/meeting/` (`server.py` and `room.html`, standard library only; `engine.py` runs the order of speakers; `avatars.py`), set up once with `setup-windows.ps1` or `setup.sh`, which also opens the room every working morning, waiting for your Start.
+- **A real meeting.** Talk and pause, and the member you named answers first; speak at any time to interrupt. The chair runs the agenda (each member's work, each blocker, each advisor's point, what waits on you) and closes within `standup.minutes` (30 by default). A turn prepared but never played is taken back, so nothing counts as said that you didn't hear.
+- **A portrait for every member.** Each AI agent and board advisor has its own drawn face; `founder/avatars/<seat>.png` (or .jpg, .webp, .svg) replaces it with a picture you choose.
+- **You approve what comes out of it.** Proposed tickets are created only when you tick them after the meeting; Save puts the minutes on GitHub as one closed `standup` issue, which the dashboard's Meeting room tab shows.
+- **Retired:** the Actions-based text stand-up from v2.25.0 (the `standup` workflow and skill). `upgrade` lists `.github/workflows/standup.yml` for deletion.
+
 ## v2.25.0 (2026-12-15)
 
 - **A daily stand-up with your AI team and the board.** Each working morning the new `standup` workflow opens a meeting room (an issue labelled `standup`) with an agenda built from the tickets and the board guidance, with no model call. Only your own `/standup start` (the dashboard's **Start meeting** button) starts it: one Claude Code session with the chief of staff in the chair, for at most 30 minutes (`standup.minutes` in `founder/heartbeats.json`), stopped at that time whatever happens. The chair gives each agent's report and each advisor's view, reads what you write after every item and answers it first, and turns each blocker into a ticket, an unblock or a decision for you; then it posts the minutes and closes the room. `/standup skip` drops a day and `/standup end` closes a meeting early. New `standup` skill and `tools/standup.py` (`propose`, `due`, `begin`, `say`, `listen`, `act`, `end`, `finish`, `show`).
