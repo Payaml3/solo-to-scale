@@ -19,12 +19,14 @@ permissions:
   actions: read
 jobs:
   notify:
+    # What you say in a stand-up room skips it too, so a live meeting starts no run per message.
     # Agents' own ticket events and comments skip it (a skipped job bills no minutes): the agents workflow runs it once
     # after each agent run, which is when approvals and escalations appear.
     if: >-
       (github.event_name != 'issues' && github.event_name != 'issue_comment') ||
       (github.event_name == 'issues' && github.event.sender.type != 'Bot') ||
-      (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot')
+      (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot' &&
+       !contains(github.event.issue.labels.*.name, 'standup'))
     runs-on: ubuntu-latest
     # On the job, so a skipped run (an agent's comment) never joins it. A burst of events makes at most two runs: one
     # runs, and each newer event replaces the one waiting behind it, which never starts and so costs no minutes.

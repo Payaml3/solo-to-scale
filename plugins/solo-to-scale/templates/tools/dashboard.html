@@ -155,10 +155,11 @@ th[aria-sort="ascending"] button.sort::after { content: " ▲"; font-size: .7em;
 th[aria-sort="descending"] button.sort::after { content: " ▼"; font-size: .7em; }
 .toolbar .shown { margin: 0; }
 .acts { display: inline-flex; gap: 6px; white-space: nowrap; }
-a.act { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: .8rem; font-weight: 500; text-decoration: none; border: 1px solid var(--line-strong); }
-a.act.yes { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+a.act, button.act { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: .8rem; font-weight: 500; text-decoration: none; border: 1px solid var(--line-strong); }
+button.act { font-family: inherit; cursor: pointer; background: none; color: inherit; }
+a.act.yes, button.act.yes { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 a.act.no { color: var(--waiting); }
-a.act:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+a.act:focus-visible, button.act:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); max-width: calc(100% - 32px); background: var(--ink); color: var(--paper); padding: 10px 14px; border-radius: 8px; font-size: .88rem; z-index: 5; }
 .toast[hidden] { display: none; }
 @starting-style { .toast { opacity: 0; transform: translate(-50%, 8px); } }
@@ -592,6 +593,37 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
 .funnel li.on { background: color-mix(in srgb, var(--done) 14%, var(--sunk)); }
 @media (max-width: 600px) { .funnel { flex-wrap: wrap; } .funnel li { flex: 1 1 28%; } }
 .focus { font-size: .85rem; } .late { color: var(--waiting); font-weight: 600; }
+/* The Meeting room: the daily stand-up as a call. Seats for you, the AI team and the board; the speaker glows. */
+.meethead { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+.meethead h2 { margin: 0; }
+.meetctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.clock { font: 600 1rem var(--mono); font-variant-numeric: tabular-nums; }
+.clock.late { color: var(--waiting); }
+.seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; margin: 14px 0; }
+.seat { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sunk); text-align: center; transition: box-shadow 200ms var(--ease-out), border-color 200ms var(--ease-out); }
+.seat b { font-size: .85rem; font-weight: 500; }
+.seat small { color: var(--muted); font-size: .72rem; }
+.seat.board { background: var(--surface); }
+.seat.spoke b::after { content: " ✓"; color: var(--done); }
+.seat.speaking { border-color: var(--done); box-shadow: 0 0 0 2px var(--done); }
+@media (prefers-reduced-motion: no-preference) { .seat.speaking .avatar { animation: talk 1.2s var(--ease-in-out) infinite alternate; } }
+@keyframes talk { from { transform: scale(1); } to { transform: scale(1.06); } }
+.avatar.you { width: 28px; height: 28px; background: var(--accent); color: var(--on-accent); font-size: .62rem; }
+.avatar.you::before { display: none; }
+.seats.mini { grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); margin: 0 0 8px; }
+.seats.mini .seat { padding: 4px; border: 0; background: none; } .seats.mini .seat b, .seats.mini .seat small { display: none; }
+.meetcols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 760px) { .meetcols { grid-template-columns: 1fr; } .seats { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; } .seat { padding: 6px 4px; } .seat b { font-size: .72rem; } .seat small { display: none; } }
+.talk { list-style: none; margin: 6px 0 0; padding: 0; max-height: 460px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.said { max-width: 88%; padding: 8px 12px; border-radius: 10px; background: var(--sunk); }
+.said.you { align-self: flex-end; background: var(--accent); color: var(--on-accent); }
+.said.you .muted { color: inherit; opacity: .7; }
+.said.act { border-left: 3px solid var(--done); }
+.said.sys { background: none; color: var(--muted); font-size: .85rem; padding: 2px 0; }
+.said .md p { margin: 4px 0 0; }
+.saybox { display: flex; gap: 8px; margin-top: 10px; align-items: flex-end; }
+.saybox textarea { flex: 1; resize: vertical; font: inherit; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
+.minutes { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
 </style>
 </head>
 <body>
@@ -1354,7 +1386,7 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
 
   // --- tabs ---------------------------------------------------------------------------------------------
   var TABS = [
-    ["overview", "Overview", overview], ["needs", "Needs you", needsTab], ["goals", "Goals", goalsTab], ["backlog", "Backlog", backlogTab], ["pipelines", "Pipelines", pipelinesTab], ["board", "Board guidance", boardTab], ["documents", "Documents", documentsTab], ["trace", "Progress trace", traceTab],
+    ["overview", "Overview", overview], ["meeting", "Meeting room", meetingTab], ["needs", "Needs you", needsTab], ["goals", "Goals", goalsTab], ["backlog", "Backlog", backlogTab], ["pipelines", "Pipelines", pipelinesTab], ["board", "Board guidance", boardTab], ["documents", "Documents", documentsTab], ["trace", "Progress trace", traceTab],
     ["roadmap", "Roadmap", roadmapTab], ["scope", "Scope and journey", scopeTab], ["team", "Team and board", teamTab],
     ["activity", "Agent activity", activityTab], ["decisions", "Decisions", decisionsTab],
     ["approvals", "Approvals inbox", approvalsTab], ["costs", "Costs", costsTab]
@@ -1729,7 +1761,7 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
       + (AUTO.capped ? "Today's " + AUTO.cap + " autopilot runs are used: the agents start again at midnight UTC (autopilot.max_runs_per_day in founder/heartbeats.json). " : "") + "Every node is an AI agent. Moving dots: agents working with the AI coordinator; red: blocked and asking for help; curved lines: handoffs in the last 2 days." : "GitHub data missing: showing heartbeats only.",
       el("div", { cls: "teamgrid" }, teamHub(crewAll), teamNow(crewAll)),
       el("p", { cls: "note", style: "margin:4px 0 0" }, el("a", { href: "#team", text: "Every agent's card in Team and board" }), " · ", el("a", { href: "#activity", text: "what they did, in Agent activity" }))) : null;
-    return [G.ok ? null : ghMissing(), setupPanel(), goalLine(), tiles,
+    return [G.ok ? null : ghMissing(), setupPanel(), meetingCard(), goalLine(), tiles,
       focusPanel(),
       backlogCard(),
       boardCard(),
@@ -1877,6 +1909,126 @@ details.numbers { margin-top: 14px; } details.numbers summary { cursor: pointer;
     out.push(el("p", { cls: "note" }, "Each card is a GitHub issue labelled pipeline, pipeline:<id> and stage:<stage>, with Next, Due, Owner and Amount lines in its body. Keep names, firms and stages only: no contact details."));
     return out;
   }
+  // --- the daily stand-up: the Meeting room ------------------------------------------------------------------
+  // One GitHub issue per day (tools/standup.py) is the room. The page holds no token: Start, Skip, End and Send copy
+  // your words and open the issue, and only your own comment counts. During a meeting the room redraws in place
+  // from /api/live?part=meeting every few seconds; the rest of the page is left alone.
+  var M = G.ok ? (G.meeting || null) : null, meetBoxes = [];
+  var MEET_STATE = { proposed: ["Waiting for you", "progress"], starting: ["Starting", "progress"], live: ["Live", "done"],
+    ended: ["Ended", "todo"], skipped: ["Skipped", "todo"], missed: ["Not held", "todo"] };
+  function meetLeft(m) {
+    var t = Date.parse(m && m.ends || ""); if (isNaN(t)) return null;
+    return Math.max(0, Math.round((t - Date.now()) / 1000));
+  }
+  function clockText(sec) { return sec === null ? "" : Math.floor(sec / 60) + ":" + ("0" + sec % 60).slice(-2); }
+  function meetButtons(m) {
+    if (!m) return null;
+    if (m.state === "proposed") return el("span", { cls: "acts" }, reply("Start meeting", "/standup start", m.url, "yes"), reply("Skip today", "/standup skip", m.url, "no"));
+    if (m.state === "live" || m.state === "starting") return el("span", { cls: "acts" }, reply("End meeting", "/standup end", m.url, "no"));
+    return null;
+  }
+  function seat(p, m) {
+    var cls = "seat" + (p.speaking ? " speaking" : "") + (p.spoke ? " spoke" : "") + (p.group === "board" ? " board" : "");
+    var face = p.id === "founder" ? el("span", { cls: "avatar you", "aria-hidden": "true", text: "You" })
+      : p.group === "board" ? el("span", { cls: "avatar sm", style: "background:hsl(" + hue(p.id) + ",30%,38%)", "aria-hidden": "true", text: initials(p.name) })
+      : avatar(p.id, null, true);
+    var name = p.group === "team" ? roleName(p.id) : p.name;
+    return el("div", { cls: cls, role: "listitem", "aria-label": name + (p.speaking ? ", speaking" : p.spoke ? ", has spoken" : "") },
+      face, el("b", { text: name }), el("small", { text: p.id === "founder" ? (m.state === "live" ? "in the room" : "host") : p.group === "board" ? "Board · " + (p.lens || "") : "AI team" }));
+  }
+  function line(e) {
+    var you = e.who === "founder";
+    return el("li", { cls: "said" + (you ? " you" : "") + (e.kind === "act" ? " act" : e.kind === "note" || e.kind === "begin" ? " sys" : "") },
+      el("div", { cls: "who" }, el("b", { text: e.kind === "act" ? "Decided" : you ? "You" : e.who.slice(-8) === "-advisor" ? e.name : roleName(e.who) }), " ", el("span", { cls: "muted", text: String(e.at || "").slice(11, 16) })),
+      markdown(e.text));
+  }
+  function sayBox(m) {
+    var box = el("textarea", { rows: "2", placeholder: "Say something to the team or the board. Name a member to ask them.", "aria-label": "Your words" });
+    var send = el("button", { type: "button", cls: "act yes", text: "Send", on: { click: function () {
+      var words = box.value.trim(); if (!words) { box.focus(); return; }
+      var h = /^https:\/\/github\.com\/[^\s#]+$/i.test(String(m.url || "")) ? m.url + "#new_comment_field" : null;
+      var go = function () { toast("Copied. Paste it as a comment in the room; the chair answers before the next item."); box.value = ""; if (h) window.open(h, "_blank", "noopener"); };
+      try { navigator.clipboard.writeText(words).then(go, go); } catch (e) { go(); }
+    } } });
+    return el("div", { cls: "saybox" }, box, send);
+  }
+  function meetRoom(m) {
+    if (!m) return panel("Daily stand-up", "Each working morning at 07:00 UTC a meeting room opens here with the day's agenda, built from the tickets and the board's guidance. Nothing runs, and nothing is spent, until you press Start meeting.",
+      D.project.repo ? el("p", null, link("Open a room now", "https://github.com/" + D.project.repo + "/actions/workflows/standup.yml"), el("span", { cls: "muted", text: " (Run workflow; also on a weekend)" })) : null);
+    var st = MEET_STATE[m.state] || [m.state, "todo"], left = meetLeft(m), seats = [{ id: "founder", name: "You", group: "you" }].concat(m.people.team, m.people.board);
+    var clock = m.state === "live" ? el("span", { cls: "clock" + (left !== null && left < 300 ? " late" : ""), "data-ends": m.ends, text: clockText(left) + " left" }) : null;
+    var head = el("div", { cls: "meethead" }, el("div", null, el("h2", null, link(m.title, m.url)), el("p", { cls: "note", text:
+      m.state === "proposed" ? "The team and the board are ready. Up to " + m.minutes + " minutes; it starts only when you say so."
+      : m.state === "starting" ? "You said start. The chair is joining (about a minute)."
+      : m.state === "live" ? "The chair answers what you write here before the next item. Ask any member or advisor by name."
+      : m.state === "ended" ? "The meeting is over; its minutes are below." : "No meeting today." })),
+      el("div", { cls: "meetctl" }, pill(st[0], st[1]), clock, meetButtons(m)));
+    var said = (m.talk || []).filter(function (e) { return e.kind !== "command"; });
+    var talk = el("ol", { cls: "talk", "aria-live": "polite" }, said.length ? said.map(line) : el("li", { cls: "empty", text: m.state === "live" ? "The chair is opening the meeting." : "Nothing said yet." }));
+    var acts = (m.actions || []).length ? el("ul", { cls: "list" }, m.actions.map(function (a) {
+      return el("li", null, pill(a.type || "note", a.type === "decision" ? "waiting" : a.type === "unblock" ? "done" : "progress"), " ", a.text, a.ticket && D.project.repo ? [" ", link("#" + a.ticket, "https://github.com/" + D.project.repo + "/issues/" + a.ticket)] : null);
+    })) : el("p", { cls: "empty", text: "Blockers settled in the meeting show here, each with its ticket." });
+    var room = el("div", { cls: "panel meeting" }, head,
+      el("div", { cls: "seats", role: "list", "aria-label": "In the room" }, seats.map(function (p) { return seat(p, m); })),
+      el("div", { cls: "meetcols" },
+        el("div", { cls: "meetmain" }, el("div", { cls: "k", text: "Conversation" }), talk, m.state === "live" || m.state === "starting" ? sayBox(m) : null,
+          m.summary ? el("div", { cls: "minutes" }, markdown(m.summary)) : null),
+        el("div", { cls: "meetside" }, el("div", { cls: "k", text: "Settled in the meeting" }), acts,
+          el("div", { cls: "k", style: "margin-top:14px", text: "Agenda" }), markdown((m.agenda || []).join("\n")))));
+    setTimeout(function () { talk.scrollTop = talk.scrollHeight; }, 0);
+    return room;
+  }
+  function meetingTab() {
+    var box = el("div", null, meetRoom(M)); meetBoxes.push(["room", box]);
+    return [box];
+  }
+  function meetingCard() {
+    if (!M || ["proposed", "starting", "live"].indexOf(M.state) < 0) return null;
+    var box = el("div"), draw = function () {
+      var st = MEET_STATE[M.state] || [M.state, "todo"], left = meetLeft(M);
+      box.textContent = "";
+      box.appendChild(panel(["Today's stand-up", st[0]], null, el("div", { cls: "meetcard" },
+        el("div", { cls: "seats mini", "aria-hidden": "true" }, M.people.team.concat(M.people.board).slice(0, 12).map(function (p) { return seat(p, M); })),
+        el("p", null, M.state === "live" ? "Live now, " + clockText(left) + " left. " : M.state === "starting" ? "Starting now. " : "The AI team and the board are ready, up to " + M.minutes + " minutes. ",
+          el("a", { href: "#meeting", text: M.state === "proposed" ? "See the agenda" : "Join the meeting" })),
+        meetButtons(M))));
+    };
+    draw(); meetBoxes.push(["card", box, draw]);
+    return box;
+  }
+  function redrawMeeting() {
+    meetBoxes.forEach(function (b) {
+      if (b[0] === "card") { b[2](); return; }
+      var typing = b[1].querySelector("textarea"), kept = typing ? typing.value : "", focused = typing && document.activeElement === typing;
+      b[1].textContent = ""; b[1].appendChild(meetRoom(M));
+      var again = b[1].querySelector("textarea"); if (again && kept) { again.value = kept; if (focused) again.focus(); }
+    });
+  }
+  // The clock ticks every second; during a meeting the room asks for news every 5 seconds while the page is visible.
+  (function () {
+    setInterval(function () {
+      document.querySelectorAll(".clock[data-ends]").forEach(function (c) {
+        var t = Date.parse(c.getAttribute("data-ends")), s = isNaN(t) ? null : Math.max(0, Math.round((t - Date.now()) / 1000));
+        c.textContent = clockText(s) + " left"; c.classList.toggle("late", s !== null && s < 300);
+      });
+    }, 1000);
+    if (!LIVE.url || !window.fetch) return;
+    var last = 0;
+    setInterval(function () {
+      if (document.hidden) return;
+      var hot = M && (M.state === "live" || M.state === "starting"), onTab = location.hash === "#meeting";
+      if (!(hot ? Date.now() - last >= 4500 : onTab && Date.now() - last >= 59000)) return;
+      last = Date.now();
+      fetch(LIVE.url + "?part=meeting", { cache: "no-store", credentials: "same-origin", headers: { Accept: "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (got) {
+          if (!got || got.s2s !== "live" || !got.ok) return;
+          if (JSON.stringify(got.meeting) === JSON.stringify(M)) return;
+          M = got.meeting; redrawMeeting();
+        })
+        .catch(function () { /* offline for a moment */ });
+    }, 1000);
+  })();
   function pctText(p) { return p === null || p === undefined ? "–" : Math.round(100 * p) + "%"; }
   function num(v, unit) {
     if (v === null || v === undefined) return "–";
