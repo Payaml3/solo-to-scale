@@ -3,7 +3,7 @@
 **The startup operating system for solo founders and their AI team.** It runs a startup from first idea to scale, through one version-controlled system:
 
 - **The repo is the memory.** Decisions, status and specs live in the startup's own repository.
-- **You are the CEO and chair the board.** Claude is the AI core, working with six AI roles and four board advisors.
+- **You are the CEO and chair the board.** Claude is the AI core, working with eight AI team roles and four board advisors.
 - **Nothing becomes Approved without your words.** Merging a pull request is approval.
 - **It works in Claude Code and Codex,** from one source.
 
@@ -80,12 +80,6 @@ Add this repository as a plugin marketplace in your Claude account's plugin sett
 - **The dashboard's login is Cloudflare Access, or Vercel Authentication.** Serving it at `pm.<domain>` needs that domain on Cloudflare (the free plan is enough), or a Vercel project of its own with Vercel Authentication on All Deployments. Without either the dashboard is still built on every run, and the Claude page is the way to see it.
 - **The portfolio reads other repos with a token you add.** `PORTFOLIO_TOKEN` needs read-only Actions access to each venture's repo, and each venture must run 1.5.0 or later.
 
-## Private repository
-
-While this repo is private, each machine needs GitHub access to it:
-- **Claude Code and Codex** use your git credentials. Run `gh auth login` once.
-- **claude.ai** needs GitHub connected to your account.
-
 ## Updating
 
 - **Releases:** each release bumps `version` in both plugin manifests and in `.claude-plugin/marketplace.json`, adds a `CHANGELOG.md` entry, and gets a git tag `vX.Y.Z`.
@@ -112,8 +106,8 @@ The plugin is generic. It contains no startup's name, repo, epics, slices, invar
 | `.claude-plugin/marketplace.json` | Claude Code marketplace (one plugin) |
 | `.agents/plugins/marketplace.json` | Codex marketplace (the same plugin) |
 | `plugins/solo-to-scale/.claude-plugin/`, `.codex-plugin/` | The two plugin manifests |
-| `plugins/solo-to-scale/skills/` | The 17 skills, in the shared `SKILL.md` format, with details in `references/` |
-| `plugins/solo-to-scale/roles/` | One source per role: 7 team roles, 4 advisors and the sales template |
+| `plugins/solo-to-scale/skills/` | The 19 skills, in the shared `SKILL.md` format, with details in `references/` |
+| `plugins/solo-to-scale/roles/` | One source per role: 8 team roles, 4 advisors and the sales template |
 | `plugins/solo-to-scale/agents/` | Generated from `roles/` by `scripts/sync_agents.py`; never edit by hand |
 | `plugins/solo-to-scale/hooks/`, `scripts/hooks/` | Hook registrations for each tool, and the shared hook scripts (`--agent claude\|codex`) |
 | `plugins/solo-to-scale/scripts/` | The agent generator, the `init` and `upgrade` engines, the handbook check |
@@ -145,4 +139,4 @@ claude plugin validate ./plugins/solo-to-scale && claude plugin validate .   # w
 
 ## Licence
 
-All rights reserved for now. Choose a licence before making this repo public.
+Copyright Payam Rahimi. All rights reserved. The code is public so you can read it and see how it works; it is not open source. Please ask before you use, copy or adapt it.
